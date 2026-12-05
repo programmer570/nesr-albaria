@@ -203,6 +203,42 @@ async function askGemini(message: string, history: any[], userName: string, cont
   return null;
 }
 
+// 🧠 مخ Groq — ذكاء مجاني قوي جدًا (GPT-OSS / Qwen / ALLaM) بسرعة عالية
+async function askGroq(message: string, history: any[], userName: string, contextText: string): Promise<string | null> {
+  const key = Deno.env.get("GROQ_API_KEY");
+  if (!key) return null;
+  try {
+    const msgs: any[] = [{
+      role: "system",
+      content: SYSTEM_PROMPT + "\n\n# معلومات المتجر الحية (محدثة الآن)\n" + contextText.slice(0, 12000)
+        + `\n\nاسم المستخدم: ${userName || "صديقنا"}`
+        + "\n\nمهم جدًا: استخدم البيانات الحقيقية فوق في إجاباتك حرفيًا (الأسعار والأسماء والأقسام). لو المعلومة مش موجودة، قول بصراحة إنك مش متأكد ووجّه العميل لواتساب. لا تخترع أسعارًا أو منتجات أبدًا. اجاوب بالعامية المصرية الودودة.",
+    }];
+    for (const h of (history || []).slice(-8)) {
+      const role = h && (h.role === "assistant" || h.from === "assistant") ? "assistant" : "user";
+      const text = String((h && (h.text || h.content || h.message)) || "").slice(0, 1200);
+      if (text) msgs.push({ role, content: text });
+    }
+    msgs.push({ role: "user", content: String(message || "").slice(0, 2500) });
+
+    for (const model of ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "allam-2-7b"]) {
+      try {
+        const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
+          body: JSON.stringify({ model, messages: msgs, max_tokens: 700, temperature: 0.6 }),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (!r.ok) continue;
+        const j = await r.json();
+        const txt = j?.choices?.[0]?.message?.content;
+        if (txt && String(txt).trim()) return String(txt).trim().slice(0, 3500);
+      } catch (_) { /* الموديل التالي */ }
+    }
+    return null;
+  } catch (_) { return null; }
+}
+
 // 🧠 المخ المجاني — بدون أي مفتاح (Pollinations): محادثة طبيعية بذكاء
 async function askFreeLLM(message: string, history: any[], userName: string, contextText: string): Promise<string | null> {
   try {
@@ -265,6 +301,7 @@ Deno.serve(async (req) => {
     }
     let reply = await askGemini(message, payload.history, payload.userName, contextText);
     let fromAI = !!reply;
+    if (!reply) { reply = await askGroq(message, payload.history, payload.userName, contextText); fromAI = !!reply; }
     if (!reply) { reply = await askFreeLLM(message, payload.history, payload.userName, contextText); fromAI = !!reply; }
     if (!reply) reply = fallbackAnswer(message, data);
     if (fromAI) {
