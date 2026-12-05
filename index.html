@@ -17553,6 +17553,7 @@ async function edgeAsk(text){
    body:JSON.stringify({message:text,history:(typeof aiHist!=="undefined"?aiHist:[]).slice(-12),userName:(typeof aiName!=="undefined"&&aiName)||"صديقنا",storeContext:ctx})});
   clearTimeout(tm);
   var d=null;try{d=await r.json()}catch(e){}
+  if(d&&d.action)window.__nasrAiLastAction=d.action;
   if(r.ok&&d&&String(d.reply||"").trim())return String(d.reply).trim();
   if(!r.ok){
    var c=d&&d.code,st=r.status;
@@ -17597,5 +17598,221 @@ loadNotes();
   }, true);
 })();
 </script>
+<script id="nasr-ai-pro">
+/* ===== نسر البرية PRO 🦅: إغلاق الدردشة + تقييم + زرار خدمة العملاء + صوت واقعي ===== */
+(function(){
+"use strict";
+if(window.__nasrAiPro)return;window.__nasrAiPro=true;
+
+/* ---------- CSS ---------- */
+var css=""
++"#aiCloseChat{margin-inline-start:auto;background:transparent;border:1.5px solid var(--border,#444);color:var(--text,#eee);border-radius:12px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}"
++"#aiCloseChat:hover{border-color:#8b3dff;background:#8b3dff22}"
++".ai-wa-btn{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:11px 18px;border-radius:14px;background:linear-gradient(135deg,#25D366,#128C7E);color:#fff;font-weight:800;font-size:14px;text-decoration:none;box-shadow:0 6px 18px #25d36655;transition:transform .15s}"
++".ai-wa-btn:hover{transform:translateY(-2px)}"
++".ai-rate-wrap{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);padding:18px}"
++".ai-rate-wrap.hidden{display:none}"
++".ai-rate-card{width:min(420px,100%);background:var(--panel,#1c1233);border:1.5px solid var(--border,#3a2a5a);border-radius:22px;padding:26px 22px;text-align:center;color:var(--text,#fff);box-shadow:0 24px 70px rgba(0,0,0,.5)}"
++".ai-rate-logo{font-size:44px;margin-bottom:6px}"
++".ai-rate-card h3{margin:2px 0 6px;font-size:19px}"
++".ai-rate-card p{margin:0 0 14px;font-size:13px;opacity:.85;line-height:1.9}"
++".ai-rate-stars{display:flex;justify-content:center;gap:8px;margin:12px 0 16px;direction:ltr}"
++".ai-rate-stars button{background:transparent;border:none;font-size:32px;cursor:pointer;filter:grayscale(1) brightness(.55);transition:transform .12s,filter .12s}"
++".ai-rate-stars button.on{filter:none;transform:scale(1.12)}"
++".ai-rate-stars button:hover{transform:scale(1.18)}"
++".ai-rate-card textarea{width:100%;box-sizing:border-box;min-height:74px;border-radius:12px;border:1.5px solid var(--border,#3a2a5a);background:var(--panel2,#120a24);color:var(--text,#fff);padding:10px 12px;font-size:13px;resize:vertical}"
++".ai-rate-btns{display:flex;gap:10px;margin-top:14px}"
++".ai-rate-btns button{flex:1;padding:12px 10px;border-radius:13px;border:none;font-weight:800;font-size:14px;cursor:pointer}"
++"#aiRateSend{background:linear-gradient(135deg,#8b3dff,#5b1fb5);color:#fff}"
++"#aiRateSkip{background:transparent;border:1.5px solid var(--border,#3a2a5a)!important;color:var(--text,#ddd)}"
++".ai-rate-thanks{font-size:16px;font-weight:800;padding:14px 0 4px}"
++"";
+
+function ready(fn){if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fn,{once:true});else fn()}
+
+/* ---------- اتصال بالدالة ---------- */
+function conn(){
+ try{
+  var sb=(typeof supabaseClient!=="undefined")?supabaseClient:null;
+  if(sb&&Array.isArray(sb.providers)&&typeof sb.activeIndex==="number"){
+   var p=sb.providers[sb.activeIndex];
+   if(p&&p.url&&p.key)return{url:p.url,key:p.key};
+  }
+ }catch(e){}
+ return{url:(typeof SUPABASE_URL!=="undefined"?SUPABASE_URL:"https://jknvoihcxgdpcctvnhab.supabase.co"),key:(typeof SUPABASE_ANON_KEY!=="undefined"?SUPABASE_ANON_KEY:"")};
+}
+async function fnPost(body,timeout){
+ var c=conn();
+ var r=await fetch(c.url+"/functions/v1/nasr-ai",{method:"POST",signal:AbortSignal.timeout(timeout||45000),
+  headers:{"Content-Type":"application/json","apikey":c.key,"Authorization":"Bearer "+c.key},
+  body:JSON.stringify(body)});
+ return await r.json();
+}
+
+/* ---------- 🎙️ الصوت الواقعي (سيرفر أولًا) ---------- */
+var ttsAudio=null;
+function stopTTS(){try{if(ttsAudio){ttsAudio.pause();ttsAudio=null}}catch(e){}}
+window.nasrAiTTS=async function(text){
+ try{
+  var d=await fnPost({action:"tts",text:text},40000);
+  if(d&&d.audio)return d;
+ }catch(e){}
+ return null;
+};
+
+/* ---------- 🌞 التحية حسب توقيت القاهرة ---------- */
+function cairoGreeting(){
+ try{
+  var h=Number(new Date().toLocaleString("en-US",{timeZone:"Africa/Cairo",hour:"numeric",hour12:false}));
+  return h<12?"صباح الخير 🌞":"مساء الخير 🌙";
+ }catch(e){return "أهلاً بيك"}
+}
+
+/* ---------- زرار واتساب في الرسائل ---------- */
+function attachAction(msgEl,action){
+ try{
+  if(!action||action.type!=="whatsapp"||!action.url)return;
+  if(msgEl.querySelector(".ai-wa-btn"))return;
+  var wrap=msgEl.querySelector(".ai-bub-wrap")||msgEl;
+  var a=document.createElement("a");
+  a.className="ai-wa-btn";a.href=action.url;a.target="_blank";a.rel="noopener";
+  a.textContent=action.label||"💬 خدمة العملاء";
+  wrap.appendChild(a);
+  var box=document.getElementById("aiMsgs");if(box)box.scrollTop=box.scrollHeight;
+ }catch(e){}
+}
+
+/* ---------- ⭐ تقييم المساعد ---------- */
+var modal=null,rateVal=0;
+function buildModal(){
+ if(modal)return modal;
+ modal=document.createElement("div");
+ modal.className="ai-rate-wrap hidden";
+ modal.innerHTML=
+  '<div class="ai-rate-card">'
+  +'<div class="ai-rate-logo">🦅</div>'
+  +'<h3>قيّم المساعد الذكي</h3>'
+  +'<p>رأيك بيفرق معانا جدًا! إزاي كانت تجربتك مع مساعد نسر البرية؟</p>'
+  +'<div class="ai-rate-stars">'
+  +'<button type="button" data-v="1">⭐</button>'
+  +'<button type="button" data-v="2">⭐</button>'
+  +'<button type="button" data-v="3">⭐</button>'
+  +'<button type="button" data-v="4">⭐</button>'
+  +'<button type="button" data-v="5">⭐</button>'
+  +'</div>'
+  +'<textarea id="aiRateComment" placeholder="اكتب رأيك هنا (اختياري)..."></textarea>'
+  +'<div class="ai-rate-btns">'
+  +'<button type="button" id="aiRateSend">إرسال التقييم 💛</button>'
+  +'<button type="button" id="aiRateSkip">بعدين</button>'
+  +'</div>'
+  +'</div>';
+ document.body.appendChild(modal);
+ modal.addEventListener("click",function(e){if(e.target===modal)closeRate()});
+ modal.querySelectorAll(".ai-rate-stars button").forEach(function(b){
+  b.addEventListener("click",function(){
+   rateVal=Number(b.getAttribute("data-v"));
+   modal.querySelectorAll(".ai-rate-stars button").forEach(function(x){
+    x.classList.toggle("on",Number(x.getAttribute("data-v"))<=rateVal);
+   });
+  });
+ });
+ modal.querySelector("#aiRateSkip").addEventListener("click",closeRate);
+ modal.querySelector("#aiRateSend").addEventListener("click",async function(){
+  var c=modal.querySelector("#aiRateComment");
+  var btn=modal.querySelector("#aiRateSend");
+  btn.disabled=true;btn.textContent="بنبعت... ⏳";
+  try{await fnPost({action:"feedback",rating:rateVal||5,comment:c?c.value:"",userName:(typeof aiName!=="undefined"?aiName:"")},20000)}catch(e){}
+  modal.querySelector(".ai-rate-card").innerHTML='<div class="ai-rate-logo">💛</div><h3>شكرًا جدًا لتقييمك!</h3><p>رأيك بيساعدنا نتحسن أكتر وأكتر — نسر البرية دايمًا في خدمتك 🦅✨</p>';
+  setTimeout(closeRate,2200);
+ });
+ return modal;
+}
+function openRate(){try{buildModal();rateVal=0;modal.querySelectorAll(".ai-rate-stars button").forEach(function(x){x.classList.remove("on")});var c=modal.querySelector("#aiRateComment");if(c)c.value="";modal.classList.remove("hidden")}catch(e){}}
+function closeRate(){try{if(modal)modal.classList.add("hidden")}catch(e){}}
+window.__nasrOpenRate=openRate;
+
+/* ---------- ✕ إغلاق الدردشة ---------- */
+function injectCloseBtn(){
+ try{
+  var head=document.querySelector("#aiPage .ai-head")||document.querySelector(".ai-head");
+  if(!head||document.getElementById("aiCloseChat"))return;
+  var b=document.createElement("button");
+  b.type="button";b.id="aiCloseChat";b.textContent="✕ إغلاق الدردشة";
+  b.addEventListener("click",function(){
+   try{if(typeof closeAI==="function")closeAI()}catch(e){}
+   setTimeout(openRate,220);
+  });
+  head.appendChild(b);
+ }catch(e){}
+}
+
+/* ---------- تجهيز كل حاجة ---------- */
+ready(function(){
+ var s=document.createElement("style");s.textContent=css;document.head.appendChild(s);
+ injectCloseBtn();
+
+ /* التحية في أول رسالة */
+ try{
+  var _welcome=window.getAiWelcome;
+  if(typeof _welcome==="function"){
+   window.getAiWelcome=function(){return cairoGreeting()+" ✨\n\n"+_welcome.apply(this,arguments)};
+  }
+ }catch(e){}
+
+ /* zabt aiSend: إضافة زرار واتساب بعد الرد */
+ try{
+  var _aiSend=window.aiSend;
+  if(typeof _aiSend==="function"){
+   window.aiSend=async function(text,viaVoice){
+    window.__nasrAiLastAction=null;
+    await _aiSend(text,viaVoice);
+    try{
+     var act=window.__nasrAiLastAction;
+     window.__nasrAiLastAction=null;
+     if(act){
+      var box=document.getElementById("aiMsgs");
+      var last=box?box.querySelector(".ai-m.b:last-of-type"):null;
+      if(last)attachAction(last,act);
+     }
+    }catch(e){}
+   };
+  }
+ }catch(e){}
+
+ /* zabt aiSpeak: صوت السيرفر الواقعي أولًا */
+ try{
+  var _aiSpeak=window.aiSpeak;
+  if(typeof _aiSpeak==="function"){
+   window.aiSpeak=async function(text,btn){
+    try{
+     if(btn&&btn.classList.contains("speaking")){
+      stopTTS();
+      try{if(window.speechSynthesis)window.speechSynthesis.cancel()}catch(e){}
+      btn.classList.remove("speaking");btn.textContent="🔊 اسمع الرد";
+      return;
+     }
+     stopTTS();
+     var d=await window.nasrAiTTS(text);
+     if(d&&d.audio&&btn!==undefined){
+      if(btn){btn.classList.add("speaking");btn.textContent="⏹️ إيقاف الصوت"}
+      ttsAudio=new Audio("data:"+(d.mime||"audio/mpeg")+";base64,"+d.audio);
+      var done=function(){if(btn){btn.classList.remove("speaking");btn.textContent="🔊 اسمع الرد"}ttsAudio=null};
+      ttsAudio.onended=done;ttsAudio.onerror=function(){done();try{_aiSpeak(text,btn)}catch(e){}};
+      await ttsAudio.play();
+      return;
+     }
+    }catch(e){}
+    _aiSpeak(text,btn);
+   };
+  }
+  var _stop=window.stopAiAudio;
+  if(typeof _stop==="function"){
+   window.stopAiAudio=function(){stopTTS();try{_stop()}catch(e){}};
+  }
+ }catch(e){}
+});
+})();
+</script>
+
 </body>
 </html>
