@@ -1,5 +1,5 @@
 /* نسر البرية — Service Worker: تحميل فوري + كاش ذكي للصور والخطوط */
-const CACHE_NAME = "nasr-albaria-shell-v11";
+const CACHE_NAME = "nasr-albaria-shell-v12";
 const IMG_CACHE = "nasr-img-v1";
 const CDN_CACHE = "nasr-cdn-v1";
 const PRESERVED_CACHES = new Set([CACHE_NAME, IMG_CACHE, CDN_CACHE, "nasr-device-id"]);
