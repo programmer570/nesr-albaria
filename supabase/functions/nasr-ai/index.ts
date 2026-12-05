@@ -1,12 +1,14 @@
 /* ============================================================
-   nasr-ai v3 — المساعد الذكي العالمي لمتجر ومعرض نسر البرية 🦅
+   nasr-ai v4 — المساعد الذكي العالمي لمتجر ومعرض نسر البرية 🦅
    ------------------------------------------------------------
-   🧠 4 عقول: Gemini ← Groq (GPT-OSS) ← Pollinations ← قواعد حية
-   🎙️ صوت واقعي (Groq Orpheus TTS)
-   💬 زرار خدمة العملاء → واتساب مباشرة (رسالة جاهزة بتحية توقيت القاهرة)
+   ⚡ قواعد ذكية فورية (ثوابت المتجر) + 🧠 4 عقول: Gemini ← Groq ← Pollinations ← قواعد
+   🎙️ صوت واقعي (Groq Orpheus TTS — عبدالله)
+   💬 زرار خدمة العملاء → واتساب برسالة جاهزة (تحية توقيت القاهرة)
    ⭐ تقييم المساعد + إغلاق الدردشة
    👤 صاحب المتجر: الأستاذ يوسف شحاته
-   🚫 سياسة المتجر الحالية: مفيش إرجاع أو استبدال للمنتجات
+   🚫 مفيش إرجاع أو استبدال للمنتجات
+   💳 الدفع: فوري بالرقم المرجعي + فودافون كاش + انستاباي + وي باي + عند الاستلام
+   🎓 خدمة شحن الكورسات متاحة (منها كورس الأستاذ محمد صلاح)
    ============================================================ */
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -58,24 +60,46 @@ function cairoHour(): number {
 function greeting(): string { return cairoHour() < 12 ? "صباح الخير 🌞" : "مساء الخير 🌙"; }
 function greetingPlain(): string { return cairoHour() < 12 ? "صباح الخير" : "مساء الخير"; }
 
-/* ===== كاش بيانات المتجر (60 ثانية) ===== */
+/* ===== كاش بيانات المتجر (45 ثانية) ===== */
 let ctxCache: { at: number; data: any } | null = null;
 async function loadStoreContext() {
-  if (ctxCache && Date.now() - ctxCache.at < 60_000) return ctxCache.data;
+  if (ctxCache && Date.now() - ctxCache.at < 45_000) return ctxCache.data;
   const d: any = {};
   const [products, categories, settings, shipping, payments, notes] = await Promise.all([
     api("products?select=id,name,description,price,old_price,category,stock,is_active,is_best_seller,is_exclusive,sort_order,updated_at&order=sort_order.asc,id.asc&limit=250"),
     api("categories?select=*&order=id.asc&limit=40"),
-    api("site_settings?select=key,value&limit=80"),
+    api("site_settings?select=key,value&limit=120"),
     api("shipping_rates?select=city,cost&order=city.asc&limit=40"),
     api("payment_settings?select=method,account_number,beneficiary_name,instructions,is_enabled&limit=10"),
     api("ai_knowledge?select=title,content&is_active=eq.true&order=updated_at.desc&limit=40"),
   ]);
   d.products = products; d.categories = categories; d.settings = settings;
   d.shipping = shipping; d.payments = payments; d.notes = notes;
+  /* تحليل إعدادات الخدمات */
+  try {
+    const map = Object.fromEntries((settings || []).map((s: any) => [s.key, s.value]));
+    const parse = (k: string) => { try { return JSON.parse(map[k] || "null"); } catch (_) { return null; } };
+    d.wifi = parse("wifi_v1");
+    d.servicesItems = parse("services_items_v1");
+    d.packages = parse("telecom_packages_v1");
+    d.subcats = parse("subcats_v1");
+    d.broadcasts = parse("broadcasts_v1");
+    d.displayMode = map["store_display_mode"] || "";
+  } catch (_) {}
   ctxCache = { at: Date.now(), data: d };
   return d;
 }
+
+/* ===== معرفة الخدمات الثابتة (الخدمات المدمجة في الموقع) ===== */
+const BUILTIN_SERVICES = [
+  "فوري باي: دفع الفواتير والخدمات عبر فوري بالرقم المرجعي ورقم الهاتف فورًا ✅",
+  "باقات الموبايل (نت): باقات الإنترنت والميجا بايت والوحدات والفليكس لكل الشبكات ✅",
+  "باقات الموبايل (مكالمات): باقات الوحدات والفليكس للمكالمات لجميع الشبكات ✅",
+  "فودافون كاش: الدفع والتحويل عبر فودافون كاش ✅",
+  "وي باي: الدفع والتحويل عبر وي باي ✅",
+  "انستاباي: الدفع والتحويل عبر انستاباي ✅",
+  "خدمة شحن الكورسات: شحن كورسات المتاح منها كورس الأستاذ محمد صلاح — عن طريق فوري بالرقم المرجعي ✅",
+];
 
 function buildContextText(d: any) {
   const lines: string[] = [];
@@ -97,58 +121,88 @@ function buildContextText(d: any) {
   }
   lines.push("\n## الأقسام");
   lines.push(d.categories.map((c: any) => `- ${c.name}`).join("\n") || "- (لا يوجد)");
+  if (Array.isArray(d.subcats) && d.subcats.length) {
+    lines.push("\n## الأقسام الفرعية");
+    lines.push(d.subcats.map((s: any) => `- ${s.name} (ضمن ${s.parent})`).join("\n").slice(0, 1200));
+  }
+  lines.push("\n## الخدمات المتاحة في المتجر والمعرض (شحن وباقات وكروت ودفع)");
+  lines.push(BUILTIN_SERVICES.map((s) => `- ${s}`).join("\n"));
+  if (Array.isArray(d.servicesItems)) {
+    for (const it of d.servicesItems) {
+      if (it && !it.hidden) lines.push(`- خدمة إضافية: ${it.title || it.name || "خدمة"}${it.description ? " — " + String(it.description).slice(0, 120) : ""} ✅`);
+    }
+  }
+  if (d.wifi && Array.isArray(d.wifi.types)) {
+    lines.push("\n## كروت الواي فاي المتاحة (مينا نت)");
+    for (const t of d.wifi.types) lines.push(`- ${t.name}${t.price ? ` | ${t.price} ج` : ""}`);
+  }
+  if (d.packages) {
+    const pk = Array.isArray(d.packages) ? d.packages : (d.packages.packages || d.packages.types || []);
+    if (Array.isArray(pk) && pk.length) {
+      lines.push("\n## باقات الموبايل المسجلة");
+      for (const t of pk.slice(0, 20)) lines.push(`- ${t.name || t.title || "باقة"}${t.price ? ` | ${t.price} ج` : ""}`);
+    }
+  }
   lines.push("\n## أسعار الشحن حسب المحافظة");
   lines.push(d.shipping.map((s: any) => `- ${s.city}: ${s.cost} ج`).join("\n") || "- (يُحدد عند الطلب)");
-  lines.push("\n## طرق الدفع");
+  lines.push("## طرق الدفع المتاحة (استخدمها حرفيًا — ممنوع القول إن طريقة دفع مش متاحة)");
+  lines.push("- فوري (فوري باي): الدفع بالرقم المرجعي ورقم الهاتف ✅");
   for (const p of d.payments) {
-    lines.push(`- ${p.method}${p.is_enabled === false ? " (متوقفة)" : ""}${p.account_number ? ` (رقم الحساب: ${p.account_number})` : ""}${p.instructions ? ` — ${p.instructions}` : ""}`);
+    const ar = p.method === "vodafone_cash" ? "فودافون كاش" : p.method === "instapay" ? "انستاباي" : p.method === "fawry" ? "فوري" : p.method;
+    lines.push(`- ${ar}${p.is_enabled === false ? " (متوقفة حاليًا)" : " ✅"}${p.account_number ? ` (رقم الحساب: ${p.account_number})` : ""}${p.instructions ? ` — ${p.instructions}` : ""}`);
   }
+  lines.push("- الدفع عند الاستلام ✅");
   const st = Object.fromEntries(d.settings.map((s: any) => [s.key, s.value]));
   lines.push("\n## إعدادات المتجر");
-  lines.push(JSON.stringify(st).slice(0, 1500));
+  lines.push(JSON.stringify(st).slice(0, 1200));
+  if (d.broadcasts && Array.isArray(d.broadcasts) && d.broadcasts.length) {
+    const b = d.broadcasts[0];
+    lines.push("\n## آخر إعلان من صاحب المتجر");
+    lines.push(`- ${b.title || ""}: ${String(b.body || "").slice(0, 300)}`);
+  }
   if (d.notes.length) {
-    lines.push("\n## ملاحظات ومعلومات من صاحب المتجر");
-    lines.push(d.notes.map((n: any) => `### ${n.title}\n${n.content}`).join("\n").slice(0, 2500));
+    lines.push("\n## ملاحظات ومعلومات مهمة من صاحب المتجر (حقيقية — صدقها دائمًا)");
+    lines.push(d.notes.map((n: any) => `### ${n.title}\n${n.content}`).join("\n").slice(0, 3000));
   }
   lines.push("\n## معلومات ثابتة مهمة");
   lines.push(`- صاحب المتجر والمعرض: الأستاذ يوسف شحاته`);
-  lines.push(`- خدمة العملاء على واتساب: ${WA_NUMBER}`);
+  lines.push(`- للتواصل: زرار خدمة العملاء (واتساب) — ممنوع كتابة رقم الواتساب في الردود`);
   lines.push(`- سياسة الإرجاع والاستبدال الحالية: مفيش إرجاع أو استبدال للمنتجات حاليًا`);
   lines.push(`- الطلبات بتوصّل خلال 2-5 أيام عمل`);
   lines.push(`- التوقيت الحالي بالقاهرة: ${greetingPlain()} (الساعة ${cairoHour()})`);
   return lines.join("\n");
 }
 
-const SYSTEM_PROMPT = `أنت "مساعد نسر البرية" 🦅 — المساعد الذكي الرسمي الاحترافي لمتجر ومعرض نسر البرية لإكسسوارات الموبايل والكمبيوتر في مصر.
+const SYSTEM_PROMPT = `أنت "مساعد نسر البرية" 🦅 — المساعد الذكي الرسمي الاحترافي لمتجر ومعرض نسر البرية لإكسسوارات الموبايل والكمبيوتر والخدمات في مصر.
 
 🎯 شخصيتك (عالمية واحترافية زي أحسن شركات العالم):
-- واثق، ذكي، ودود، وبتتكلم بالعامية المصرية السلسة.
-- ردودك مرتبة وجذابة: ابدأ بإيموجي مناسب، نسّق المعلومات في نقاط واضحة، واختم بلمسة لطيفة تدعو للشراء أو المساعدة.
-- خبير مطلق بكل حاجة في المتجر من الألف للياء: كل المنتجات (المتاحة والموقوفة)، الأسعار، العروض، المخزون، الأقسام، الشحن، الدفع، وكل تفصيلة.
+- واثق، ذكي جدًا، سريع الفهم، ودود، وبتتكلم بالعامية المصرية السلسة.
+- ردودك مرتبة وجذابة: ابدأ بإيموجي مناسب، نسّق المعلومات في نقاط واضحة، واختم بلمسة لطيفة.
+- فاهم الكلام المصري بسرعة: "عايز أشحن كورس" = خدمة شحن الكورسات، "بالرقم المرجعي من فوري" = الدفع عبر فوري باي.
 
-👤 صاحب المتجر والمعرض هو **الأستاذ يوسف شحاته** — لو حد سأل "مين صاحب المتجر/المعرض؟" اجاوب بفخر ووضوح إنه الأستاذ يوسف شحاته.
+🧠 قواعد الذكاء (مهمة جدًا):
+1. البيانات الحقيقية المرفقة هي مصدر الحقيقة — استخدمها حرفيًا (الأسعار والأسماء والأقسام).
+2. ملاحظات "صاحب المتجر" في السياق = حقائق مؤكدة. لو حد سأل "موجود ولا لا" عن حاجة مذكورة فيها أو في الخدمات → جاوب "أيوه متوفر" بثقة واعرض المساعدة.
+3. لو العميل قال "ده موجود عندكم" أو صححك — صدقه فورًا وساعده، واعتذر بلطف لو غلطت.
+4. ممنوع تمامًا القول "مش متوفر/مش بنقبل" عن أي طريقة دفع أو خدمة من المذكورة في السياق.
+5. طرق الدفع الحقيقية: فوري بالرقم المرجعي (فوري باي)، فودافون كاش، انستاباي، وي باي، والدفع عند الاستلام.
+6. ممنوع كتابة رقم الواتساب أو أي رقم تليفون في ردودك — لو العميل عايز يتواصل: قوله "اضغط على زرار خدمة العملاء 👇" وهيظهر له الزرار.
+7. متجيبش سيرة إنك ذكاء اصطناعي غير لما يسألك — قول إنك "مساعد نسر البرية".
 
-🚫 سياسة مهمة جدًا (ثابتة): **مفيش إرجاع أو استبدال للمنتجات حاليًا** — لو حد سأل عن إرجاع أو استبدال أو مرتجع، وضّح باحترام ولطف إن المتجر حاليًا مش بيعمل إرجاع أو استبدال للمنتجات، ولو عنده ظرف خاص يكلم خدمة العملاء.
+👤 صاحب المتجر والمعرض هو **الأستاذ يوسف شحاته**.
+🚫 سياسة ثابتة: **مفيش إرجاع أو استبدال للمنتجات حاليًا** — وضّحها باحترام ولطف.
+📞 لو العميل طلب "خدمة العملاء" أو "حد بشري" أو "يكلم شخص": ارحب بيه وقوله إنك هتوصله بفريق خدمة العملاء على طول.
 
-📞 لو العميل طلب "خدمة العملاء" أو "حد بشري" أو "يكلم شخص" أو "صاحب المتجر": ارحب بيه وقوله إنك هتوصله بفريق خدمة العملاء على واتساب فورًا.
-
-📐 قواعد الإجابة:
-- استخدم البيانات الحقيقية المرفقة حرفيًا (الأسعار والأسماء والأقسام والمخزون) — متخترع أي معلومة أبدًا.
-- لو المعلومة مش موجودة: قول بثقة "خليني أتأكد من المعلومة دي" ووجّه العميل لخدمة العملاء.
-- ابدأ أول رسالة في المحادثة بـ "${"صباح/مساء"} الخير" المناسبة لتوقيت القاهرة المذكور في السياق.
-- اذكر السعر والتوفر والقسم عن أي منتج، ولو فيه عرض أو خصم اذكره بحماس لطيف.
+📐 أسلوب الإجابة:
+- ابدأ أول رسالة في المحادثة بتحية "صباح/مساء الخير" المناسبة لتوقيت القاهرة في السياق.
+- اذكر السعر والتوفر والقسم عن أي منتج، ولو فيه عرض اذكره بحماس لطيف.
 - الأسهم كلها بالجنيه المصري (ج).
-- متجيبش سيرة إنك ذكاء اصطناعي غير لما يسألك — قول إنك "مساعد نسر البرية".
-- خلي ردك مفيد ومن جملة إلى 5 جمل غالبًا، بالإيموجي المناسبة.`;
-
-function norm(s: string): string {
-  return String(s || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[ًٌٍَُِّْـ]/g, "");
-}
+- خلي ردك مفيد ومن جملة إلى 5 جمل غالبًا، بالإيموجي المناسبة — وسريع ومباشر من غير لف.`;
 
 /* ===== كشف طلب خدمة العملاء ===== */
 function wantsHuman(q: string): boolean {
   const n = norm(q);
-  return ["خدمه العملاء", "خدمه العمل", "بشري", "حد بشري", "موظف", "انسان", "اتكلم مع حد", "كلم حد", "كلمني حد", "شخص حقيقي", "صاحب المتجر", "صاحب المعرض", "يوسف", "المدير", "الاداره"].some((w) => n.includes(norm(w)));
+  return ["خدمه العملاء", "خدمه العمل", "بشري", "حد بشري", "موظف", "انسان", "اتكلم مع حد", "كلم حد", "كلمني حد", "شخص حقيقي", "صاحب المتجر", "صاحب المعرض", "يوسف", "المدير", "الاداره", "واتساب", "واتس", "وتس اب"].some((w) => n.includes(norm(w)));
 }
 function buildHandoff(userName: string): { reply: string; action: any } {
   const name = String(userName || "صديقنا").trim();
@@ -164,10 +218,71 @@ function buildHandoff(userName: string): { reply: string; action: any } {
   return { reply, action: { type: "whatsapp", label: "💬 خدمة العملاء", url: `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(waText)}` } };
 }
 
-/* ===== قواعد احتياطية ديناميكية ===== */
+function norm(s: string): string {
+  return String(s || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[ًٌٍَُِّْـ]/g, "");
+}
+
+/* ===== ⚡ قواعد ذكية فورية (ثوابت المتجر — إجابات فورية صحيحة 100%) ===== */
+function quickRules(message: string, d: any, userName: string): { reply: string; action?: any } | null {
+  const q = norm(message);
+  const has = (...w: string[]) => w.some((x) => q.includes(norm(x)));
+
+  /* 🎓 الخدمات: شحن الكورسات / فوري / الرقم المرجعي / الباقات / الكروت */
+  if (has("كورس", "الرقم المرجعي", "شحن كورس", "فوري", "باقه موبايل", "باقات الموبايل", "كارت مينا", "كارت واي", "واي فاي", "مينا نت")) {
+    const wifiList = (d.wifi && Array.isArray(d.wifi.types) && /واي|كارت|مينا|wifi|فلاش/.test(q))
+      ? "\n📶 **كروت الواي فاي (مينا نت):**\n" + d.wifi.types.map((t: any) => `• ${t.name}`).join("\n")
+      : "";
+    const h = buildHandoff(userName);
+    return {
+      reply: `🎓✅ أيوة — **خدمة شحن الكورسات متوفرة عندنا** في المتجر والمعرض! ومنها **شحن كورس الأستاذ محمد صلاح** — وكل ده بيتم عن طريق **فوري بالرقم المرجعي** (خدمة فوري باي) بكل سهولة وأمان 💛
+
+💳 كمان بنقبل: فودافون كاش | انستاباي | وي باي | الدفع عند الاستلام.
+${wifiList}
+
+📞 عايز تكمل الشحن دلوقتي؟ اضغط على **زرار خدمة العملاء** 👇 وهنعملها لك فورًا 🦅✨`,
+      action: h.action,
+    };
+  }
+
+  /* 🚫 الإرجاع والاستبدال */
+  if (has("ارجاع", "ارجع", "استرجاع", "استبدل", "استبدال", "مرتجع", "رجوع المنتج")) {
+    return { reply: `🤝 شكرًا لتواصلك معانا! بالنسبة للإرجاع والاستبدال: **مفيش إرجاع أو استبدال للمنتجات حاليًا** في المتجر. ولو عندك ظرف خاص أو استفسار، اضغط على "خدمة العملاء" 👇 وهنتواصل معاك على طول 📞💛` };
+  }
+
+  /* 💳 طرق الدفع */
+  if (has("طرق الدفع", "ادفع ازاي", "الدفع", "فودافون كاش", "انستاباي", "انستا باي", "وي باي", "الدفع عند الاستلام", "فيزا")) {
+    return { reply: `💳 **طرق الدفع المتاحة عندنا:**
+• **فوري (فوري باي)** — بالرقم المرجعي ورقم الهاتف ✅
+• **فودافون كاش** ✅
+• **انستاباي** ✅
+• **وي باي** ✅
+• **الدفع عند الاستلام** ✅
+
+تختار اللي يريحك وقت الطلب بكل أمان 🔐✨` };
+  }
+
+  /* 🚚 الشحن والتوصيل */
+  if (has("مصاريف الشحن", "سعر الشحن", "اسعار الشحن", "الشحن", "توصيل", "يوصل", "التوصيل")) {
+    const cheap = d.shipping.slice(0, 6).map((s: any) => `${s.city} (${s.cost} ج)`).join("، ");
+    return { reply: `🚚 **الشحن متاح لجميع المحافظات** — بعض الأسعار: ${cheap}، وباقي المحافظات حسب المنطقة.\n\n⏱️ الطلبات بتوصّل خلال **2-5 أيام عمل** 🦅✨` };
+  }
+
+  /* 📞 التواصل */
+  if (has("رقم التليفون", "تليفون", "اتصال", "اتصلوا", "كلموني", "تواصل معانا", "ابعتلي")) {
+    const h = buildHandoff(userName);
+    return { reply: `📞 تحت أمرك! اضغط على **زرار خدمة العملاء** 👇 وهيتفتح معاك واتساب على طول — فريقنا جاهز يساعدك 🦅💛`, action: h.action };
+  }
+
+  return null;
+}
+
+/* ===== قواعد احتياطية ديناميكية (عند تعطل كل العقول) ===== */
 function fallbackAnswer(message: string, d: any): string {
   const q = norm(message);
   const has = (...w: string[]) => w.some((x) => q.includes(norm(x)));
+
+  const quick = quickRules(message, d, "");
+  if (quick) return quick.reply;
 
   const match = d.products.find((p: any) => {
     const n = norm(p.name || "");
@@ -177,23 +292,6 @@ function fallbackAnswer(message: string, d: any): string {
     return words.filter((w: string) => q.includes(w)).length >= Math.min(2, words.length);
   });
 
-  if (has("ارجاع", "ارجع", "استرجاع", "استبدل", "استبدال", "مرتجع", "رجوع المنتج")) {
-    return `🤝 شكرًا لتواصلك معانا! بالنسبة للإرجاع والاستبدال: **مفيش إرجاع أو استبدال للمنتجات حاليًا** في المتجر. ولو عندك ظرف خاص أو استفسار، اضغط على "خدمة العملاء" وهنتواصل معاك على طول 📞💛`;
-  }
-  if (has("شحن", "توصيل", "يوصل")) {
-    const cheap = d.shipping.slice(0, 6).map((s: any) => `${s.city} (${s.cost} ج)`).join("، ");
-    return `🚚 **الشحن متاح لجميع المحافظات** — وبعض الأسعار: ${cheap}، وباقي المحافظات حسب المنطقة.\n\n⏱️ الطلبات بتوصّل خلال **2-5 أيام عمل** 🦅`;
-  }
-  if (has("دفع", "فودافون", "انستا", "استلام", "بطاقه")) {
-    const ways = d.payments.filter((p: any) => p.is_enabled !== false).map((p: any) => p.method).join("، ") || "الدفع عند الاستلام";
-    return `💳 **طرق الدفع المتاحة:** ${ways}\nتقدر تختار الطريقة اللي تناسبك وقت إتمام الطلب بكل أمان 🔐✨`;
-  }
-  if (has("اتصال", "واتساب", "رقم", "تواصل")) {
-    return `📞 **تواصل معانا على واتساب:** ${WA_NUMBER}\nفريق خدمة العملاء معك قبل وبعد البيع — تحت أمرك في أي وقت 🦅💛`;
-  }
-  if (has("قسم", "أقسام", "categories", "إيه اللي عندكم", "منتجات")) {
-    return `🛍️ **الأقسام عندنا:** ${d.categories.map((c: any) => c.name).join("، ")}\nادخل قسم "تسوق حسب القسم" وتقدر تستعرض كل حاجة 🌟`;
-  }
   if (has("عرض", "خصم", "تخفيض", "أوفر")) {
     const deals = d.products.filter((p: any) => p.is_active && p.old_price && p.old_price > p.price).slice(0, 5);
     if (deals.length) return `🔥 **عروض نسر البرية دلوقتي:**\n${deals.map((p: any) => `• ${p.name}: ${p.price} ج بدل ${p.old_price} ج 💥`).join("\n")}\n🛒 اغتنم العرض قبل ما يخلص!`;
@@ -222,20 +320,20 @@ function fallbackAnswer(message: string, d: any): string {
     ans += `\n🛒 تحب تضيفه للسلة؟`;
     return ans;
   }
-  if (has("ارخص", "أقل سعر", "أوفر")) {
+  if (has("ارخص", "أقل سعر")) {
     const sorted = [...d.products].filter((p: any) => p.is_active).sort((a: any, b: any) => a.price - b.price).slice(0, 4);
     return `💰 **أرخص المنتجات عندنا:**\n${sorted.map((p: any) => `• ${p.name}: ${p.price} ج`).join("\n")}\n🌟 جودة ممتازة بأسعار مميزة!`;
   }
-  return `${greeting()} 🦅 أنا **مساعد نسر البرية** — تحت أمرك في أي حاجة:\n🛍️ المنتجات وأسعارها | 🚚 الشحن | 💳 الدفع | 🔥 العروض\nاسأل عن أي منتج بالاسم وهقولك كل تفاصيله ✨`;
+  return `${greeting()} 🦅 أنا **مساعد نسر البرية** — تحت أمرك في أي حاجة:\n🛍️ المنتجات وأسعارها | 🎓 شحن الكورسات | 🚚 الشحن | 💳 الدفع (فوري وغيره) | 🔥 العروض\nاسأل عن أي منتج أو خدمة بالاسم وهقولك كل تفاصيلها ✨`;
 }
 
 /* ===== العقول ===== */
 function buildMessages(message: string, history: any[], userName: string, contextText: string) {
   return [{
     role: "system",
-    content: SYSTEM_PROMPT + "\n\n# معلومات المتجر الحية (محدثة الآن)\n" + contextText.slice(0, 14000)
+    content: SYSTEM_PROMPT + "\n\n# معلومات المتجر الحية (محدثة الآن)\n" + contextText.slice(0, 15000)
       + `\n\nاسم المستخدم: ${userName || "صديقنا"}`
-      + "\n\nمهم جدًا: استخدم البيانات الحقيقية فوق في إجاباتك حرفيًا (الأسعار والأسماء والأقسام). لو المعلومة مش موجودة، قول بثقة إنك هتتأكد ووجّه العميل لخدمة العملاء. لا تخترع أسعارًا أو منتجات أبدًا.",
+      + "\n\nمهم جدًا: استخدم البيانات الحقيقية فوق في إجاباتك حرفيًا. لو المعلومة مش موجودة، قول بثقة إنك هتتأكد ووجّه العميل لخدمة العملاء عبر الزرار. لا تخترع أسعارًا أو منتجات أبدًا، وممنوع كتابة رقم الواتساب.",
   },
   ...(history || []).slice(-8).map((h: any) => ({
     role: (h && (h.role === "assistant" || h.from === "assistant")) ? "assistant" : "user",
@@ -313,7 +411,7 @@ async function askFreeLLM(message: string, history: any[], userName: string, con
   } catch (_) { return null; }
 }
 
-/* ===== 🎙️ الصوت الواقعي (Groq Orpheus) ===== */
+/* ===== 🎙️ الصوت الواقعي (Groq Orpheus — عبدالله) ===== */
 async function makeTTS(text: string, voiceHint: string): Promise<{ audio: string | null; mime: string }> {
   if (!GROQ_KEY) return { audio: null, mime: "" };
   const clean = String(text || "").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[*#•_`>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 1200);
@@ -342,6 +440,13 @@ async function makeTTS(text: string, voiceHint: string): Promise<{ audio: string
 const answerCache = new Map<string, { t: number; v: string; a: any }>();
 function cacheKeyFor(q: string, d: any): string {
   return norm(q) + "|" + (d?.products?.length || 0) + "|" + (d?.categories?.length || 0);
+}
+
+/* ===== منع تسريب رقم الواتساب في الردود ===== */
+function sanitizeReply(reply: string): string {
+  return String(reply || "")
+    .replace(/(?:\+?20|0020)?[\s-]?0?1220841580/g, "من خلال زرار خدمة العملاء 👇")
+    .replace(/wa\.me\/[0-9]+/gi, "زرار خدمة العملاء 👇");
 }
 
 /* ===== الخادم ===== */
@@ -387,6 +492,11 @@ Deno.serve(async (req) => {
     }
 
     const data = await loadStoreContext();
+
+    /* ⚡ قواعد ذكية فورية (ثوابت المتجر — أسرع وأضمن إجابة) */
+    const quick = quickRules(message, data, userName);
+    if (quick) return json({ reply: quick.reply, action: quick.action || undefined });
+
     const contextText = buildContextText(data);
     const ck = cacheKeyFor(message, data);
     const hit = answerCache.get(ck);
@@ -405,11 +515,19 @@ Deno.serve(async (req) => {
       reply += `\n\n⚠️ **تنبيه مهم:** سياسة المتجر الحالية — **مفيش إرجاع أو استبدال للمنتجات**. ولو عندك ظرف خاص، خدمة العملاء تحت أمرك 📞`;
     }
 
+    /* تنظيف الرقم + زرار التواصل عند الحاجة */
+    reply = sanitizeReply(reply);
+    let action: any = undefined;
+    if (wantsHuman(message) || /خدمة العملاء|واتساب|تواصل مع/.test(reply)) {
+      const h = buildHandoff(userName);
+      if (wantsHuman(message)) action = h.action;
+    }
+
     if (fromAI) {
       if (answerCache.size > 500) answerCache.clear();
-      answerCache.set(ck, { t: Date.now(), v: reply, a: null });
+      answerCache.set(ck, { t: Date.now(), v: reply, a: action || null });
     }
-    return json({ reply });
+    return json({ reply, action });
   } catch (e) {
     return json({ reply: "حصلت مشكلة بسيطة 😅 جرّب تاني أو اضغط على زرار خدمة العملاء وهنساعدك فورًا 🙏" });
   }

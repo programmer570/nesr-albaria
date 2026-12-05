@@ -1257,8 +1257,8 @@ body.light .od-note{color:#8a5a00;background:#fff4d6}
 }
 .ai-spk.on{background:#24d69a55;border-color:#24d69a}
 .ai-send{border-radius:50%}
-.ai-ht{min-width:0}
-.ai-ht b{font-size:16px;white-space:nowrap}
+.ai-ht{min-width:0;overflow:hidden}
+.ai-ht b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 @media(max-width:450px){.ai-ht b{font-size:14.5px}.ai-logo{width:54px;height:54px}.ai-logo svg{width:44px;height:44px}}
 
 /* ===== شعار النسر الجديد + عدّاد الكمية العريض ===== */
@@ -9961,10 +9961,11 @@ async function aiSend(text,viaVoice){
  const t=aiTyping();
  const ans=aiMath(text)||await aiAsk(text);
  aiHist.push({role:"user",content:text});
+ const preTts=(aiVoiceOn&&typeof window.nasrAiTTS==="function")?window.nasrAiTTS(ans):null;
  t.remove();const msgEl=aiAdd("assistant",ans);
  if(aiVoiceOn){
   const speakBtn=msgEl?msgEl.querySelector(".ai-bub-spk"):null;
-  const speakNow=()=>{if(aiVoiceOn&&aiEl("aiPage").classList.contains("show"))aiSpeak(ans,speakBtn)};
+  const speakNow=()=>{if(aiVoiceOn&&aiEl("aiPage").classList.contains("show"))aiSpeak(ans,speakBtn,preTts)};
   if(typeof requestAnimationFrame==="function")requestAnimationFrame(speakNow);else setTimeout(speakNow,0);
  }
  aiHist.push({role:"assistant",content:ans});
@@ -17606,7 +17607,7 @@ if(window.__nasrAiPro)return;window.__nasrAiPro=true;
 
 /* ---------- CSS ---------- */
 var css=""
-+"#aiCloseChat{margin-inline-start:auto;background:transparent;border:1.5px solid var(--border,#444);color:var(--text,#eee);border-radius:12px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}"
++"#aiCloseChat{margin-inline-start:6px;flex-shrink:0;background:transparent;border:1.5px solid var(--border,#444);color:var(--text,#eee);border-radius:12px;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;max-width:118px;overflow:hidden;text-overflow:ellipsis}"
 +"#aiCloseChat:hover{border-color:#8b3dff;background:#8b3dff22}"
 +".ai-wa-btn{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:11px 18px;border-radius:14px;background:linear-gradient(135deg,#25D366,#128C7E);color:#fff;font-weight:800;font-size:14px;text-decoration:none;box-shadow:0 6px 18px #25d36655;transition:transform .15s}"
 +".ai-wa-btn:hover{transform:translateY(-2px)}"
@@ -17770,8 +17771,8 @@ ready(function(){
      var act=window.__nasrAiLastAction;
      window.__nasrAiLastAction=null;
      if(act){
-      var box=document.getElementById("aiMsgs");
-      var last=box?box.querySelector(".ai-m.b:last-of-type"):null;
+     var box=document.getElementById("aiMsgs");
+     var last=box?Array.prototype.slice.call(box.querySelectorAll(".ai-m.b")).pop():null;
       if(last)attachAction(last,act);
      }
     }catch(e){}
@@ -17783,7 +17784,7 @@ ready(function(){
  try{
   var _aiSpeak=window.aiSpeak;
   if(typeof _aiSpeak==="function"){
-   window.aiSpeak=async function(text,btn){
+   window.aiSpeak=async function(text,btn,pre){
     try{
      if(btn&&btn.classList.contains("speaking")){
       stopTTS();
@@ -17792,7 +17793,7 @@ ready(function(){
       return;
      }
      stopTTS();
-     var d=await window.nasrAiTTS(text);
+     var d=pre?(await pre):await window.nasrAiTTS(text);
      if(d&&d.audio&&btn!==undefined){
       if(btn){btn.classList.add("speaking");btn.textContent="⏹️ إيقاف الصوت"}
       ttsAudio=new Audio("data:"+(d.mime||"audio/mpeg")+";base64,"+d.audio);
