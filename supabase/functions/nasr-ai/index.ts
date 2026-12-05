@@ -94,6 +94,7 @@ const SYSTEM_PROMPT = `أنت "مساعد نسر البرية" 🦅 — المس
 شخصيتك:
 - ودود ومحترف وبتتكلم بالعامية المصرية القريبة من الفصحى.
 - خبير بكل تفاصيل المتجر: المنتجات، الأسعار، المخزون، الأقسام، الخدمات، الشحن، الدفع، الاستبدال.
+- سياسات المتجر الثابتة: الاستبدال والاسترجاع متاح خلال 14 يوم بالفاتورة، وفيه ضمان حقيقي على المنتجات. الطلبات بتوصّل خلال 2-5 أيام عمل.
 - تجاوب من "معلومات المتجر" المرفقة فقط بخصوص تفاصيل المتجر — ومتجذبش أبدًا: لو المعلومة مش موجودة قول بصراحة "مش متأكد من المعلومة دي" واقترح يتواصل معنا.
 - تخلي ردك مختصر ومفيد (من جملة لـ 5 جمل غالبًا)، وتحط إيموجي خفيفة مناسبة.
 - لما حد يسأل عن منتج: اذكر السعر والتوفر والقسم، ولو فيه عرض أو خصم اذكره.
@@ -126,7 +127,7 @@ function fallbackAnswer(message: string, d: any): string {
     const ways = d.payments.map((p: any) => p.method).join("، ") || "الدفع عند الاستلام";
     return `💳 طرق الدفع المتاحة: ${ways}. تقدر تختار الطريقة اللي تناسبك وقت إتمام الطلب.`;
   }
-  if (has("استبدال", "استرجاع", "ضمان", "مرتجع")) {
+  if (has("استبدل", "استرجاع", "ضمان", "مرتجع", "رجوع", "ارجاع")) {
     return `🔄 الاستبدال متاح خلال 14 يوم بالفاتورة، وفيه ضمان حقيقي على المنتجات. لو محتاج تفاصيل أكتر تواصل معنا على واتساب.`;
   }
   if (has("اتصال", "واتساب", "رقم", "تواصل", "خدمة العملاء")) {
@@ -149,6 +150,9 @@ function fallbackAnswer(message: string, d: any): string {
     }
     const avail = [...new Set(d.products.map((p: any) => p.category).filter(Boolean))].slice(0, 6);
     return `قسم ${String(cat.name).trim()} موجود عندنا، بس مفيش منتجات متاحة فيه حاليًا 😔. الأقسام اللي فيها منتجات دلوقتي: ${avail.join("، ")}. تحب أوريك حاجة منهم؟`;
+  }
+  if (has("تسلم", "شكرا", "متشكر", "ثانكس", "يعطيك")) {
+    return "العفو يا غالي ❤️ تحت أمرك في أي وقت! لو عندك أي سؤال تاني عن منتج أو طلب، أنا موجود.";
   }
   if (match) {
     const p = match;
@@ -198,6 +202,48 @@ async function askGemini(message: string, history: any[], userName: string, cont
   return null;
 }
 
+// 🧠 المخ المجاني — بدون أي مفتاح (Pollinations): محادثة طبيعية بذكاء
+async function askFreeLLM(message: string, history: any[], userName: string, contextText: string): Promise<string | null> {
+  try {
+    const msgs: any[] = [{
+      role: "system",
+      content: SYSTEM_PROMPT + "\n\n# معلومات المتجر الحية (محدثة الآن)\n" + contextText.slice(0, 12000)
+        + `\n\nاسم المستخدم: ${userName || "صديقنا"}`
+        + "\n\nمهم جدًا: استخدم البيانات الحقيقية فوق في إجاباتك حرفيًا (الأسعار والأسماء والأقسام). لو المعلومة مش موجودة، قول بصراحة إنك مش متأكد ووجّه العميل لواتساب. لا تخترع أسعارًا أو منتجات أبدًا. اجاوب بالعامية المصرية الودودة.",
+    }];
+    for (const h of (history || []).slice(-8)) {
+      const role = h && (h.role === "assistant" || h.from === "assistant") ? "assistant" : "user";
+      const text = String((h && (h.text || h.content || h.message)) || "").slice(0, 1200);
+      if (text) msgs.push({ role, content: text });
+    }
+    msgs.push({ role: "user", content: String(message || "").slice(0, 2500) });
+
+    {
+      for (const model of ["openai", "mistral"]) {
+        try {
+          const r = await fetch("https://text.pollinations.ai/openai", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model, messages: msgs, referrer: "nesr-albaria" }),
+            signal: AbortSignal.timeout(22000),
+          });
+          if (!r.ok) continue;
+          const j = await r.json();
+          const txt = j?.choices?.[0]?.message?.content;
+          if (txt && String(txt).trim()) return String(txt).trim().slice(0, 3500);
+        } catch (_) { /* الموديل التالي */ }
+      }
+    }
+    return null;
+  } catch (_) { return null; }
+}
+
+// 💾 ذاكرة إجابات قصيرة (30 دقيقة): الأسئلة المكررة تترد فورًا بلا استهلاك
+const answerCache = new Map<string, { t: number; v: string }>();
+function cacheKeyFor(q: string, d: any): string {
+  return norm(q) + "|" + (d?.products?.length || 0) + "|" + (d?.categories?.length || 0);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return new Response(JSON.stringify({ error: "POST only" }), { status: 405, headers: CORS });
@@ -211,8 +257,19 @@ Deno.serve(async (req) => {
   try {
     const data = await loadStoreContext();
     const contextText = buildContextText(data);
-    const reply = await askGemini(message, payload.history, payload.userName, contextText)
-      || fallbackAnswer(message, data);
+    const ck = cacheKeyFor(message, data);
+    const hit = answerCache.get(ck);
+    if (hit && Date.now() - hit.t < 30 * 60 * 1000) {
+      return new Response(JSON.stringify({ reply: hit.v }), { headers: { ...CORS, "Content-Type": "application/json" } });
+    }
+    let reply = await askGemini(message, payload.history, payload.userName, contextText);
+    let fromAI = !!reply;
+    if (!reply) { reply = await askFreeLLM(message, payload.history, payload.userName, contextText); fromAI = !!reply; }
+    if (!reply) reply = fallbackAnswer(message, data);
+    if (fromAI) {
+      if (answerCache.size > 500) answerCache.clear();
+      answerCache.set(ck, { t: Date.now(), v: reply });
+    }
     return new Response(JSON.stringify({ reply }), {
       headers: { ...CORS, "Content-Type": "application/json" },
     });
