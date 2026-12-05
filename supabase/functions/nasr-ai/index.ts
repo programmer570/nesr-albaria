@@ -318,13 +318,13 @@ async function makeTTS(text: string, voiceHint: string): Promise<{ audio: string
   if (!GROQ_KEY) return { audio: null, mime: "" };
   const clean = String(text || "").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[*#•_`>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 1200);
   if (!clean) return { audio: null, mime: "" };
-  const voices = [voiceHint, "dan", "leo", "zac", "tara"].filter((v, i, a) => v && a.indexOf(v) === i);
+  const voices = [voiceHint, "abdullah", "fahad", "sultan", "noura"].filter((v, i, a) => v && a.indexOf(v) === i);
   for (const voice of voices) {
     try {
       const r = await fetch("https://api.groq.com/openai/v1/audio/speech", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${GROQ_KEY}` },
-        body: JSON.stringify({ model: "canopylabs/orpheus-arabic-saudi", input: clean, voice, response_format: "mp3" }),
+        body: JSON.stringify({ model: "canopylabs/orpheus-arabic-saudi", input: clean, voice, response_format: "wav" }),
         signal: AbortSignal.timeout(30000),
       });
       if (!r.ok) continue;
@@ -332,7 +332,7 @@ async function makeTTS(text: string, voiceHint: string): Promise<{ audio: string
       if (buf.length < 500) continue;
       let bin = "";
       for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
-      return { audio: btoa(bin), mime: "audio/mpeg" };
+      return { audio: btoa(bin), mime: "audio/wav" };
     } catch (_) { /* الصوت التالي */ }
   }
   return { audio: null, mime: "" };
