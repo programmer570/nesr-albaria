@@ -17472,8 +17472,19 @@ try{new MutationObserver(function(m){for(var i=0;i<m.length;i++){for(var j=0;j<m
 (function(){
 "use strict";
 if(window.__nasrAiV2)return;window.__nasrAiV2=true;
-var FN_URL=(typeof SUPABASE_URL!=="undefined"?SUPABASE_URL:"https://jknvoihcxgdpcctvnhab.supabase.co")+"/functions/v1/nasr-ai";
-var KEY=(typeof SUPABASE_ANON_KEY!=="undefined"?SUPABASE_ANON_KEY:"");
+/* وصلة ذكية: تتبع القاعدة النشطة من الراوتر لحظيًا (تتحول تلقائيًا مع الفيلوفر) */
+function activeConn(){
+ try{
+  var sb=(typeof supabaseClient!=="undefined")?supabaseClient:null;
+  if(sb&&Array.isArray(sb.providers)&&typeof sb.activeIndex==="number"){
+   var p=sb.providers[sb.activeIndex];
+   if(p&&p.url&&p.key)return{url:p.url,key:p.key};
+  }
+ }catch(e){}
+ return{url:(typeof SUPABASE_URL!=="undefined"?SUPABASE_URL:"https://jknvoihcxgdpcctvnhab.supabase.co"),key:(typeof SUPABASE_ANON_KEY!=="undefined"?SUPABASE_ANON_KEY:"")};
+}
+var FN_PATH="/functions/v1/nasr-ai";
+var KEY="";
 var origAsk=window.aiAsk,origCtx=window.aiStoreContext;
 var notes=[],notesAt=0;
 
@@ -17536,8 +17547,9 @@ async function edgeAsk(text){
  var ctx=(typeof aiStoreContext==="function")?aiStoreContext():{};
  var ctl=new AbortController(),tm=setTimeout(function(){ctl.abort()},45000);
  try{
-  var r=await fetch(FN_URL,{method:"POST",signal:ctl.signal,
-   headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+KEY},
+  var conn=activeConn();
+  var r=await fetch(conn.url+FN_PATH,{method:"POST",signal:ctl.signal,
+   headers:{"Content-Type":"application/json","apikey":conn.key,"Authorization":"Bearer "+conn.key},
    body:JSON.stringify({message:text,history:(typeof aiHist!=="undefined"?aiHist:[]).slice(-12),userName:(typeof aiName!=="undefined"&&aiName)||"صديقنا",storeContext:ctx})});
   clearTimeout(tm);
   var d=null;try{d=await r.json()}catch(e){}
