@@ -186,11 +186,12 @@ async function askGemini(message: string, history: any[], userName: string, cont
     generationConfig: { temperature: 0.6, maxOutputTokens: 700, topP: 0.95 },
   };
 
-  for (const model of ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]) {
+  // موديلات محدثة (نوفمبر 2026): الموديلات القديمة اترفعت من المستخدمين الجداد
+  for (const model of ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"]) {
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_KEY}`, {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
         body: JSON.stringify(body),
       });
       if (!r.ok) continue;
