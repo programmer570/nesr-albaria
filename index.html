@@ -3098,6 +3098,23 @@ button,a,[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:tra
 @media(max-width:480px){.fav-btn{width:34px;height:34px;font-size:15px;top:8px;left:8px}}
 </style>
 
+
+<style id="nasr-reviews">
+.pd-reviews{margin:22px 0 10px;padding:18px;border:1.5px solid var(--border,#2a2a35);border-radius:18px;background:var(--panel,#16161d)}
+.rev-item{padding:12px 4px;border-bottom:1px solid var(--border,#2a2a35)}
+.rev-item:last-child{border-bottom:0}
+.rev-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.rev-stars-static{color:#f0c75e;letter-spacing:2px}
+.rev-item p{margin:8px 0 4px;line-height:1.9}
+.rev-item small{opacity:.65}
+.pd-rev-form{margin-top:16px;padding-top:14px;border-top:1.5px dashed var(--border,#2a2a35);display:flex;flex-direction:column;gap:10px}
+.rev-stars{display:flex;gap:6px;direction:ltr}
+.rev-stars button{background:transparent;border:none;font-size:30px;cursor:pointer;color:#555;transition:transform .12s,color .15s}
+.rev-stars button.on{color:#f0c75e;transform:scale(1.1)}
+.pd-rev-form textarea{min-height:80px}
+@media(max-width:480px){.rev-stars button{font-size:26px}}
+</style>
+
 </head>
 
 <body>
@@ -3728,6 +3745,15 @@ button,a,[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:tra
  <section class="modal-card wide">
   <div class="modal-head"><span></span><button class="close-btn" type="button" onclick="closeModal('ordersModal')">✕</button></div>
   <div class="ord-wrap">
+   <div id="guestTrackView" class="hidden">
+    <h2 class="ord-title">📦 تتبّع طلبك</h2>
+    <p style="margin:6px 0 14px;opacity:.85">ادخل رقم الطلب ورقم الموبايل المسجّل بيه عشان تشوف حالته فورًا 🚚</p>
+    <div class="field"><label>رقم الطلب</label><input id="gtOrder" inputmode="numeric" placeholder="مثال: 1024"></div>
+    <div class="field"><label>رقم الموبايل</label><input id="gtPhone" inputmode="tel" placeholder="01xxxxxxxxx"></div>
+    <button class="primary-btn" type="button" onclick="guestTrack()">تتبّع الطلب 🚚</button>
+    <button class="text-link" type="button" style="margin-top:10px" onclick="openAuth()">أو سجّل الدخول لعرض كل طلباتك</button>
+    <div id="gtResult"></div>
+   </div>
    <div id="ordersListView">
     <h2 class="ord-title">طلباتي</h2>
     <p class="ord-sub">تابع كل طلب من لحظة الاستلام حتى التوصيل</p>
@@ -5507,6 +5533,51 @@ const heading=(t,small="")=>`<div class="section-heading"><h2>${escapeHTML(t)}</
 
 const REL_ICON='<svg class="rel-ic" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="rlG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00d9ff"/><stop offset=".55" stop-color="#087bff"/><stop offset="1" stop-color="#a600ff"/></linearGradient></defs><rect x="2.5" y="2.5" width="12" height="12" rx="3.5" fill="url(#rlG)"/><rect x="17.5" y="2.5" width="12" height="12" rx="3.5" fill="#24d69a"/><rect x="2.5" y="17.5" width="12" height="12" rx="3.5" fill="#ffc52e"/><rect x="17.5" y="17.5" width="12" height="12" rx="3.5" fill="#ff4d8d"/></svg>';
 const REL_STOP=new Set(["من","في","علي","على","الي","إلى","مع","او","أو","عن","متجر","جديد","اصلي","أصلي","اوريجينال","ممتاز","قوي","عالي","جودة","بجودة"]);
+
+/* ===== ⭐ تقييمات المنتجات (عالمي) ===== */
+let REV_VAL=0;
+function reviewsHTML(p){
+ const logged=!!(typeof currentSession!=="undefined"&&currentSession);
+ return '<div class="pd-reviews" id="pdReviews">'
+ +'<div class="section-heading"><h2>⭐ التقييمات</h2><small id="pdRevAvg"></small></div>'
+ +'<div id="pdRevList"><div class="loading">جارٍ تحميل التقييمات...</div></div>'
+ +(logged?'<div class="pd-rev-form"><b>قيّم المنتج:</b><div class="rev-stars" id="revStars">'
+   +[1,2,3,4,5].map(i=>'<button type="button" data-v="'+i+'" onclick="setRevStar('+i+')">★</button>').join("")
+   +'</div><textarea id="revText" maxlength="300" placeholder="اكتب رأيك في المنتج (اختياري)..."></textarea>'
+   +'<button class="primary-btn" type="button" onclick="submitReview('+Number(p.id)+')">إرسال التقييم ⭐</button></div>'
+  :'<div class="pd-rev-form"><p>سجّل الدخول عشان تقدر تقيّم المنتج ⭐</p></div>')
+ +'</div>';
+}
+function setRevStar(v){REV_VAL=v;document.querySelectorAll("#revStars button").forEach(b=>b.classList.toggle("on",Number(b.dataset.v)<=v))}
+async function loadReviews(pid){
+ const list=document.getElementById("pdRevList");if(!list)return;
+ try{
+  const {data,error}=await supabaseClient.from("product_reviews").select("rating,comment,user_name,created_at").eq("product_id",Number(pid)).eq("is_visible",true).order("created_at",{ascending:false}).limit(20);
+  if(error)throw error;
+  const rows=data||[];
+  const avg=rows.length?(rows.reduce((a,r)=>a+Number(r.rating||0),0)/rows.length):0;
+  const avgEl=document.getElementById("pdRevAvg");
+  if(avgEl)avgEl.textContent=rows.length?(avg.toFixed(1)+" ★ ("+rows.length+" تقييم)"):"لا توجد تقييمات بعد";
+  list.innerHTML=rows.length?rows.map(r=>{
+   const stars=Math.round(Number(r.rating||0));
+   return '<div class="rev-item"><div class="rev-top"><b>'+escapeHTML(r.user_name||"عميل")+'</b><span class="rev-stars-static">'+"★".repeat(stars)+"☆".repeat(5-stars)+'</span></div>'
+    +(r.comment?'<p>'+escapeHTML(r.comment)+'</p>':'')+'<small>'+fmtDate(r.created_at)+'</small></div>';
+  }).join(""):'<div class="empty-note">كن أول من يقيّم هذا المنتج! ⭐</div>';
+ }catch(e){list.innerHTML='<div class="empty-note">تعذر تحميل التقييمات.</div>'}
+}
+async function submitReview(pid){
+ if(!(typeof currentSession!=="undefined"&&currentSession)){openAuth();return}
+ const text=String(($("revText")&&$("revText").value)||"").trim();
+ if(!REV_VAL){toast("اختار عدد النجوم الأول ⭐");return}
+ try{
+  const nm=(currentSession.user.user_metadata&&currentSession.user.user_metadata.full_name)||currentSession.user.email||"عميل";
+  const {error}=await supabaseClient.from("product_reviews").insert({product_id:Number(pid),user_id:currentSession.user.id,user_name:String(nm).slice(0,40),rating:REV_VAL,comment:text.slice(0,300)});
+  if(error)throw error;
+  REV_VAL=0;if($("revText"))$("revText").value="";
+  document.querySelectorAll("#revStars button").forEach(b=>b.classList.remove("on"));
+  toast("شكرًا لتقييمك! ⭐");loadReviews(pid);
+ }catch(e){toast("تعذر إرسال التقييم. سجّل الدخول وحاول مجددًا.")}
+}
 function relatedProducts(p){
  const tokens=qTokens(p.name).filter(t=>t.length>1&&!REL_STOP.has(t));
  const baseCat=norm(p.category||"");
@@ -5648,7 +5719,7 @@ function renderPage(){
  }else if(view.type==="product"){
   const p=products.find(x=>Number(x.id)===Number(view.arg));
   if(!p){title.textContent="المنتج";body.innerHTML='<div class="empty-note">هذا المنتج غير متاح حاليًا.</div>';return}
-  title.textContent=p.name;body.innerHTML=productPage(p);
+  title.textContent=p.name;body.innerHTML=productPage(p);REV_VAL=0;body.insertAdjacentHTML("beforeend",reviewsHTML(p));setTimeout(()=>loadReviews(Number(view.arg)),60);
  }
 }
 
@@ -6620,9 +6691,13 @@ function orderBadge(st){
 async function showOrders(){
  if(window.STORE_MODE==="exhibition")return;
  if(!currentSession){
-  openAuth();showMessage("authMessage","سجل الدخول لعرض طلباتك.","error");return;
+  openModal("ordersModal");
+  $("ordersListView").classList.add("hidden");$("orderDetailView").classList.add("hidden");
+  $("guestTrackView").classList.remove("hidden");
+  return;
  }
  openModal("ordersModal");
+ try{$("guestTrackView").classList.add("hidden")}catch(e){}
  $("orderDetailView").classList.add("hidden");$("ordersListView").classList.remove("hidden");
  $("ordersList").innerHTML='<div class="ord-skel"></div><div class="ord-skel"></div>';
  let query=supabaseClient.from("orders").select("*").order("created_at",{ascending:false});
@@ -6654,6 +6729,26 @@ async function showOrders(){
  }).join("");
 }
 /* الشحن والمجموع: من ملاحظات الطلب لو موجودة، وإلا من جدول الشحن */
+
+/* ===== 📦 تتبّع الطلب للزوار (عالمي) ===== */
+async function guestTrack(){
+ const id=String(($("gtOrder")&&$("gtOrder").value)||"").replace(/[^0-9]/g,"");
+ const phone=String(($("gtPhone")&&$("gtPhone").value)||"").trim();
+ const box=$("gtResult");if(!box)return;
+ if(!id||!phone){box.innerHTML='<div class="message error">من فضلك ادخل رقم الطلب ورقم الموبايل.</div>';return}
+ box.innerHTML='<div class="loading">جارٍ التتبع...</div>';
+ try{
+  const base=(typeof SUPABASE_URL!=="undefined"&&SUPABASE_URL)||"https://jknvoihcxgdpcctvnhab.supabase.co";
+  const key=(typeof SUPABASE_ANON_KEY!=="undefined"&&SUPABASE_ANON_KEY)||"";
+  const r=await fetch(base+"/functions/v1/order-track",{method:"POST",headers:{"Content-Type":"application/json","apikey":key,"Authorization":"Bearer "+key},body:JSON.stringify({order_id:id,phone})});
+  const d=await r.json();
+  if(d&&d.ok&&d.order){
+   const o=d.order;
+   box.innerHTML='<div class="ord-box"><div class="od-head"><div><div class="od-label">رقم الطلب</div><div class="od-no">'+escapeHTML(String(o.id))+'</div><div class="ord-date">🕒 '+fmtDate(o.created_at)+'</div></div>'+orderBadge(o.status)+'</div><div class="od-banner st-'+escapeHTML(o.status)+'"><span>'+(STATUS_ICON[o.status]||"•")+'</span>'+escapeHTML(STATUS_MSG[o.status]||o.status)+'</div><div class="od-sum"><div><span>المدينة</span><b>'+escapeHTML(o.city||"")+'</b></div><div><span>الإجمالي</span><b>'+money(o.total||0)+'</b></div></div></div>';
+  }else if(d&&d.error==="mismatch"){box.innerHTML='<div class="message error">رقم الموبايل مش مطابق لبيانات الطلب. تأكد من البيانات.</div>'}
+  else{box.innerHTML='<div class="message error">الطلب غير موجود. تأكد من رقم الطلب.</div>'}
+ }catch(e){box.innerHTML='<div class="message error">تعذر الاتصال. حاول مرة أخرى.</div>'}
+}
 function orderMoney(o){
  if(o.is_legacy===false)return {sub:Number(o.subtotal||0),ship:Number(o.shipping_cost||0)};
  const items=o._items||[];
@@ -6918,6 +7013,7 @@ async function togglePayLog(id){
  box.innerHTML=(data||[]).map(l=>`<small style="display:block">${new Date(l.created_at).toLocaleString("ar-EG")} — ${escapeHTML(AL[l.action]||l.action)} (${escapeHTML(PAY_ST[l.old_status]||"—")} ← ${escapeHTML(PAY_ST[l.new_status]||"—")}) — ${escapeHTML(l.actor_role||"")}${l.note?" — "+escapeHTML(l.note):""}</small>`).join("")||"<small>لا يوجد سجل.</small>";
 }
 function backToOrders(){
+ try{$("guestTrackView").classList.add("hidden")}catch(e){}
  $("orderDetailView").classList.add("hidden");$("ordersListView").classList.remove("hidden");
  $("ordersModal").querySelector(".modal-card").scrollTop=0;
 }
