@@ -3088,6 +3088,16 @@ button,a,[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:tra
 .product-card img,.pd-img img{background:#101016}
 </style>
 
+
+<style id="nasr-favs">
+.product-image{position:relative}
+.fav-btn{position:absolute;top:10px;left:10px;width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font-size:17px;display:grid;place-items:center;cursor:pointer;z-index:3;transition:transform .15s,background .2s;backdrop-filter:blur(4px)}
+.fav-btn:hover{transform:scale(1.12)}
+.fav-btn.on{background:#e11d48;border-color:#e11d48;box-shadow:0 4px 14px rgba(225,29,72,.45)}
+.fav-cat .cat-icon{font-size:22px}
+@media(max-width:480px){.fav-btn{width:34px;height:34px;font-size:15px;top:8px;left:8px}}
+</style>
+
 </head>
 
 <body>
@@ -5436,6 +5446,21 @@ function addFromRow(btn,id){
  addToCart(id,n);
  if(sp)sp.value="1";
 }
+
+/* ===== ❤️ المفضلة (عالمي — محفوظة على الجهاز) ===== */
+const FAV_KEY="nasr_favs_v1";
+function favList(){try{return JSON.parse(localStorage.getItem(FAV_KEY)||"[]")}catch(e){return []}}
+function isFav(id){return favList().indexOf(Number(id))>=0}
+function toggleFav(id,ev){if(ev){ev.stopPropagation();ev.preventDefault()}
+ id=Number(id);let l=favList();const i=l.indexOf(id);
+ if(i>=0){l.splice(i,1);toast("تمت الإزالة من المفضلة")}else{l.unshift(id);toast("تمت الإضافة إلى المفضلة ❤️")}
+ try{localStorage.setItem(FAV_KEY,JSON.stringify(l))}catch(e){}
+ document.querySelectorAll('[data-fav="'+id+'"]').forEach(b=>b.classList.toggle("on",i<0));
+ if(typeof view!=="undefined"&&view.type==="category"&&view.arg==="المفضلة")renderPage();
+}
+function favBtn(p){const on=isFav(p.id);
+ return '<button type="button" class="fav-btn '+(on?"on":"")+'" data-fav="'+Number(p.id)+'" onclick="toggleFav('+Number(p.id)+',event)" aria-label="أضف للمفضلة">❤</button>'}
+function openFavorites(){nav("#/category/"+encodeURIComponent("المفضلة"))}
 function addBtn(p,extra=""){
  const s=Number(p.stock);
  return s<=0?`<button type="button" class="add-btn ${extra}" disabled>نفد المخزون</button>`:`<div class="add-row" onclick="event.stopPropagation()">${qtyCap(s)}<button type="button" class="add-btn ${extra}" onclick="event.stopPropagation();addFromRow(this,${Number(p.id)})">أضف إلى السلة</button></div>`;
@@ -5446,6 +5471,7 @@ function card(p){
   return `
   <article class="product-card" onclick="openProduct(${Number(p.id)})">
    <div class="product-image">
+    ${favBtn(p)}
     ${p.image_url?`<img src="${escapeHTML(p.image_url)}" alt="${escapeHTML(p.name)}" loading="lazy">`:"📦"}
    </div>
    <div class="product-info">
@@ -5461,6 +5487,7 @@ function card(p){
  return `
   <article class="product-card" onclick="openProduct(${Number(p.id)})">
    <div class="product-image">
+    ${favBtn(p)}
     ${p.image_url?`<img src="${escapeHTML(p.image_url)}" alt="${escapeHTML(p.name)}" loading="lazy">`:"📦"}
    </div>
    <div class="product-info">
@@ -5603,11 +5630,11 @@ function renderPage(){
   title.textContent=window.STORE_MODE==="exhibition"?"المعرض":"المتجر";
   body.innerHTML=heading("جميع المنتجات",number(products.length)+" منتج")+(products.length?grid(products):'<div class="empty-note">لا توجد منتجات حاليًا.</div>');
  }else if(view.type==="category"){
-  const list=products.filter(p=>p.category===view.arg);
+  const list=view.arg==="المفضلة"?products.filter(p=>isFav(p.id)):products.filter(p=>p.category===view.arg);
   title.textContent=view.arg;
   const _subs=(window.SUBS||[]).filter(x=>x.parent===view.arg);
   if(_subs.length&&window.renderSubGrid)body.innerHTML=window.renderSubGrid(view.arg,_subs,list);
-  else body.innerHTML=heading(view.arg,number(list.length)+" منتج")+(list.length?grid(list):'<div class="empty-note">لا توجد منتجات في هذا القسم حاليًا.</div>');
+  else body.innerHTML=heading(view.arg,number(list.length)+" منتج")+(list.length?grid(list):(view.arg==="المفضلة"?'<div class="empty-note">لسه مضفتش أي منتج للمفضلة ❤️<br>اضغط على القلب في أي منتج عشان تحفظه هنا!</div>':'<div class="empty-note">لا توجد منتجات في هذا القسم حاليًا.</div>'));
  }else if(view.type==="search"){
   title.textContent="نتائج البحث: "+view.arg;
   const r=searchProducts(view.arg);
@@ -5766,7 +5793,7 @@ async function loadCategories(){
  renderCategories();fillCategorySelect();renderAdminCategories();
 }
 function renderCategories(){
- $("categories").innerHTML=categoriesList.map((c,i)=>({c,i})).filter(o=>o.c.name!=="الكل").map(({c,i})=>`
+ $("categories").innerHTML=`<button class="category-btn fav-cat" type="button" onclick="openFavorites()"><span class="cat-icon">❤️</span><b class="cat-name">المفضلة</b></button>`+categoriesList.map((c,i)=>({c,i})).filter(o=>o.c.name!=="الكل").map(({c,i})=>`
   <button class="category-btn" type="button" onclick="openCategory(${i})">
    <span class="cat-icon">${c.image_url?`<img src="${escapeHTML(c.image_url)}" alt="" loading="lazy">`:c.icon}</span><b class="cat-name">${escapeHTML(c.name)}</b>
   </button>
