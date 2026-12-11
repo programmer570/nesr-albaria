@@ -3018,6 +3018,76 @@ body.light .bb-sub-notice{
 }
 .ads-ttl-badge.soon{background:#f59e0b22;color:#fbbf24;border-color:#fbbf2466}
 </style>
+
+<!-- ═══════════ NASR RESPONSIVE — توافق عالمي لكل الأجهزة 📱💻🖥️ ═══════════ -->
+<style id="nasr-responsive">
+/* ═══ سيولة عامة + مقاومة الكسر ═══ */
+html{-webkit-text-size-adjust:100%}
+img,video,iframe{max-width:100%;height:auto}
+p,li,h1,h2,h3,h4{overflow-wrap:break-word;word-break:normal}
+table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+button,a,[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #d4af37;outline-offset:2px;border-radius:8px}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+/* ═══ موبايلات صغيرة (حتى 480) ═══ */
+@media(max-width:480px){
+ body{padding:12px 12px 90px!important;font-size:15px}
+ h1{font-size:clamp(19px,5.4vw,26px)}
+ h2{font-size:clamp(17px,4.8vw,22px)}
+ h3{font-size:clamp(15px,4.2vw,19px)}
+ .hero{border-radius:16px!important;padding:18px 14px!important}
+ .hero-btn.primary,.hero-btn.secondary{width:100%;justify-content:center;text-align:center}
+ .product-card{border-radius:14px!important}
+ .modal,.pm-ov,.pc-box{width:calc(100vw - 24px)!important;max-width:none!important;margin:12px auto!important}
+ .cart-panel{width:100vw!important;max-width:100vw!important}
+ .ai-page{padding-bottom:env(safe-area-inset-bottom)}
+ .ai-head{padding:calc(10px + env(safe-area-inset-top)) 10px 12px!important;gap:8px!important}
+ .ai-logo{width:46px!important;height:46px!important}
+ .ai-ht b{font-size:14px!important}
+ .bottom-nav{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ input,textarea,select,button{font-size:16px!important}
+ .btn,.primary-btn,.ct-btn,.pd-actions a{min-height:46px}
+ .search-input{min-height:44px}
+}
+/* ═══ موبايل متوسط + موبايل عريض (481-767) ═══ */
+@media(min-width:481px) and (max-width:767px){
+ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+ .modal{width:min(560px,calc(100vw - 32px))}
+}
+/* ═══ تابلت (768-1023) ═══ */
+@media(min-width:768px) and (max-width:1023px){
+ body{padding-bottom:40px}
+ .modal{width:min(680px,calc(100vw - 48px))}
+ .hero{padding:30px 28px}
+}
+/* ═══ لابتوب + ديسكتوب (1024+) ═══ */
+@media(min-width:1024px){
+ body{max-width:1440px;margin-inline:auto;padding-inline:28px}
+ .hero{padding:42px 44px}
+ .modal{width:min(760px,calc(100vw - 64px))}
+ .bottom-nav{display:none!important}
+ .cart-panel{width:420px}
+}
+/* ═══ شاشات ضخمة (1600+) ═══ */
+@media(min-width:1600px){
+ body{max-width:1560px}
+}
+/* ═══ الوضع الأفقي للهاتف ═══ */
+@media(max-height:520px) and (orientation:landscape){
+ .hero{padding:14px 18px}
+ .ai-gate-in{max-height:88vh;overflow:auto}
+}
+/* ═══ حماية الأزرار اللمسية ═══ */
+@media(pointer:coarse){
+ button,.btn,a.ct-btn{min-height:42px}
+ .close-btn,.pd-zoom-x,.pm-x{min-width:42px;min-height:42px}
+}
+/* ═══ الصور بدون قفز في التخطيط ═══ */
+.product-card img,.pd-img img{background:#101016}
+</style>
+
 </head>
 
 <body>
@@ -3444,11 +3514,11 @@ body.light .bb-sub-notice{
     <button class="auth-tab" type="button" id="signupTab" onclick="setAuthMode('signup')">إنشاء حساب</button>
    </div>
    <form id="emailAuthForm">
-    <div class="field"><label>البريد الإلكتروني</label><input id="authEmail" name="email" type="email" required autocomplete="username email" inputmode="email"></div>
+    <div class="field"><label>البريد الإلكتروني أو رقم الموبايل 📱</label><input id="authEmail" name="email" type="text" required autocomplete="username" placeholder="example@mail.com أو 01xxxxxxxxx"></div>
     <div class="field"><label>كلمة المرور</label><input id="authPassword" name="password" type="password" minlength="6" required autocomplete="current-password"></div>
     <div class="field signup-only hidden"><label>إعادة كتابة كلمة المرور</label><input id="authPassword2" type="password" minlength="6" autocomplete="new-password"></div>
     <div class="field signup-only hidden"><label>الاسم الظاهر</label><input id="authDisplayName" maxlength="60" placeholder="كيف يراك الآخرون" autocomplete="nickname"></div>
-    <button type="button" class="text-link forgot-link" id="forgotLink" onclick="openForgot()">نسيت كلمة المرور؟</button>
+    <button type="button" class="text-link forgot-link" id="forgotLink" onclick="authForgot()">نسيت كلمة المرور؟</button>
     <button class="primary-btn" id="emailSubmitButton">تسجيل الدخول</button>
    </form>
    <button class="google-btn" type="button" onclick="signInWithGoogle()"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>متابعة باستخدام Google</button>
@@ -5978,9 +6048,33 @@ async function refreshRole(){
  window.__nasrInstallSyncSettled=true;
  if(typeof window.evaluateMandatoryAppGate==="function")window.evaluateMandatoryAppGate();
 }
+
+/* ===== 📱 تسجيل الدخول برقم الموبايل (عالمي) ===== */
+function normPhone(v){
+ var d=String(v||"").replace(/[^0-9+]/g,"");
+ if(/^\+20/.test(d))d="0"+d.slice(3);
+ else if(/^0020/.test(d))d="0"+d.slice(4);
+ else if(/^20/.test(d))d="0"+d.slice(2);
+ else if(/^1[0125][0-9]{8}$/.test(d))d="0"+d;
+ return /^01[0125][0-9]{8}$/.test(d)?d:null;
+}
+function phoneToPseudo(phone){return phone+"@phone.nesr-albaria.com"}
+function authForgot(){
+ var raw=($("authEmail")&&$("authEmail").value||"").trim();
+ if(normPhone(raw)){
+  authNotice({cls:"pm-warn",icon:"🔑",title:"استعادة كلمة المرور",
+   sub:"لإعادة تعيين كلمة المرور الخاصة برقم الموبايل، تواصل مع خدمة العملاء وهنساعدك فورًا 💛",
+   lines:[],actions:[{t:"💬 خدمة العملاء",fn:()=>{try{window.open("https://wa.me/201220841580?text="+encodeURIComponent("صباح الخير أ/ يوسف شحاته 🌟\nعايز أستعيد كلمة المرور بتاعتي")," _blank")}catch(e){}}},{t:"حسنًا",sec:1}]});
+  return;
+ }
+ openForgot();
+}
 async function handleEmailAuth(event){
  event.preventDefault();clearMessage("authMessage");
- const email=$("authEmail").value.trim(),password=$("authPassword").value;
+ const rawId=$("authEmail").value.trim(),password=$("authPassword").value;
+ const phone=normPhone(rawId),isPhone=!!phone;
+ const email=isPhone?phoneToPseudo(phone):rawId;
+ const idLabel=isPhone?"رقم الموبايل":"البريد الإلكتروني";
  if(authMode==="signup"){
   if(password.length<6){showMessage("authMessage","كلمة المرور يجب ألا تقل عن 6 أحرف.","error");return}
   if(password!==$("authPassword2").value){showMessage("authMessage","كلمتا المرور غير متطابقتين.","error");return}
@@ -5989,11 +6083,11 @@ async function handleEmailAuth(event){
  try{
   if(authMode==="signup"){
    const {data,error}=await supabaseClient.auth.signUp({
-    email,password,options:{emailRedirectTo:location.origin+location.pathname,data:{full_name:($("authDisplayName").value||"").trim()}}
+    email,password,options:{emailRedirectTo:location.origin+location.pathname,data:{full_name:($("authDisplayName").value||"").trim(),phone_number:phone||""}}
    });
    if(error)throw error;
    if(data.user&&Array.isArray(data.user.identities)&&data.user.identities.length===0){
-    authNotice({cls:"pm-warn",icon:"✉️",title:"هذا البريد مسجّل لدينا بالفعل",sub:"يوجد حساب مرتبط بالبريد "+email+"، ولا يمكن إنشاء حساب جديد بنفس البريد.",
+    authNotice({cls:"pm-warn",icon:"✉️",title:idLabel+" مسجّل لدينا بالفعل",sub:"يوجد حساب مرتبط بـ"+idLabel+" "+(isPhone?phone:email)+"، ولا يمكن إنشاء حساب جديد بنفسه.",
      lines:["سجّل الدخول بحسابك الحالي","أو استعد كلمة المرور إن كنت قد نسيتها"],
      actions:[{t:"تسجيل الدخول",fn:()=>setAuthMode("login")},{t:"نسيت كلمة المرور؟",fn:()=>openForgot(),sec:1}]});
     return;
@@ -6014,13 +6108,13 @@ async function handleEmailAuth(event){
  }catch(error){
   const m=String((error&&error.message)||"");
   if(/already registered|already been registered/i.test(m)){
-   authNotice({cls:"pm-warn",icon:"✉️",title:"هذا البريد مسجّل لدينا بالفعل",sub:"يوجد حساب مرتبط بالبريد "+email+"، ولا يمكن إنشاء حساب جديد بنفس البريد.",
+   authNotice({cls:"pm-warn",icon:"✉️",title:idLabel+" مسجّل لدينا بالفعل",sub:"يوجد حساب مرتبط بـ"+idLabel+" "+(isPhone?phone:email)+"، ولا يمكن إنشاء حساب جديد بنفسه.",
     lines:["سجّل الدخول بحسابك الحالي","أو استعد كلمة المرور إن كنت قد نسيتها"],
     actions:[{t:"تسجيل الدخول",fn:()=>setAuthMode("login")},{t:"نسيت كلمة المرور؟",fn:()=>openForgot(),sec:1}]});
   }else if(/invalid login|invalid credentials/i.test(m)||(error&&error.code==="invalid_credentials")){
    loginFailNotice(email);
   }else if(/not confirmed/i.test(m)){
-   authNotice({cls:"pm-warn",icon:"📩",title:"يرجى تأكيد بريدك الإلكتروني",sub:"لم يتم تأكيد هذا البريد بعد. افتح رسالة التأكيد التي أرسلناها إليك ثم سجّل الدخول.",lines:[],actions:[{t:"حسنًا"}]});
+   authNotice({cls:"pm-warn",icon:"📩",title:isPhone?"حسابك بانتظار التفعيل":"يرجى تأكيد بريدك الإلكتروني",sub:isPhone?"لو سجّلت برقم الموبايل وكلمتك خدمة العملاء هتفعّل حسابك فورًا 💛":"لم يتم تأكيد هذا البريد بعد. افتح رسالة التأكيد التي أرسلناها إليك ثم سجّل الدخول.",lines:[],actions:[{t:"حسنًا"}]});
   }else if(/rate|seconds|too many/i.test(m)){
    authNotice({cls:"pm-warn",icon:"⏳",title:"محاولات كثيرة",sub:"يرجى الانتظار دقيقة ثم المحاولة مرة أخرى.",lines:[],actions:[{t:"حسنًا"}]});
   }else showMessage("authMessage","تعذر إتمام العملية. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.","error");
