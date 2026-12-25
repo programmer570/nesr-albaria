@@ -9,7 +9,7 @@ import type {
   StoreBundle,
   ToastMessage,
 } from './types';
-import { getSupabaseClient } from './lib/supabase';
+import { getAuthClient, getSupabaseClient, resetStaleActiveProvider } from './lib/supabase';
 import {
   buildWhatsAppUrl,
   checkUserStoreRole,
@@ -226,7 +226,8 @@ export function App() {
 
   // Supabase Auth session listener
   useEffect(() => {
-    const client = getSupabaseClient();
+    resetStaleActiveProvider();
+    const client = getAuthClient();
     client.auth.getSession().then(({ data }) => {
       setSession(data.session);
       if (data.session && /access_token=|refresh_token=/.test(window.location.hash)) {
@@ -328,7 +329,7 @@ export function App() {
   );
 
   const handleSignOut = async () => {
-    await getSupabaseClient().auth.signOut();
+    await getAuthClient().auth.signOut();
     setSession(null);
     addToast('info', 'تم تسجيل الخروج بنجاح');
     navigate('store');

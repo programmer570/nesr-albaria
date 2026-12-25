@@ -25,7 +25,7 @@ import type {
   StoreVisitStats,
   VisitDetailEntry,
 } from '../types';
-import { DB_PROVIDERS, getActiveProvider, getSupabaseClient, setActiveProvider } from './supabase';
+import { DB_PROVIDERS, getActiveProvider, getAuthClient, getSupabaseClient, setActiveProvider } from './supabase';
 
 export const STORE_WHATSAPP_NUMBER = '201220841580';
 
@@ -299,7 +299,7 @@ export async function registerPhoneAccount(payload: {
   password: string;
   name: string;
 }): Promise<{ ok: boolean; error?: string; detail?: string }> {
-  const provider = getActiveProvider();
+  const provider = DB_PROVIDERS[0];
   const res = await fetch(`${provider.url}/functions/v1/phone-auth`, {
     method: 'POST',
     headers: {
@@ -393,7 +393,7 @@ export async function sendNasrAiFeedback(payload: {
 
 export async function fetchCustomerAddress(userId: string): Promise<CustomerAddress | null> {
   try {
-    const { data, error } = await getSupabaseClient()
+    const { data, error } = await getAuthClient()
       .from('customer_addresses')
       .select('*')
       .eq('user_id', userId)
@@ -406,7 +406,7 @@ export async function fetchCustomerAddress(userId: string): Promise<CustomerAddr
 }
 
 export async function saveCustomerAddress(addr: CustomerAddress) {
-  return getSupabaseClient()
+  return getAuthClient()
     .from('customer_addresses')
     .upsert(
       {
@@ -419,7 +419,7 @@ export async function saveCustomerAddress(addr: CustomerAddress) {
 
 export async function fetchUserOrders(userId: string, email?: string | null): Promise<Order[]> {
   try {
-    const client = getSupabaseClient();
+    const client = getAuthClient();
     let query = client.from('orders').select('*').order('created_at', { ascending: false }).limit(50);
     if (email) {
       query = query.or(`user_id.eq.${userId},user_email.eq.${email.toLowerCase()}`);
@@ -450,7 +450,7 @@ export async function fetchAllOrdersAdmin(): Promise<Order[]> {
 
 export async function checkUserStoreRole(userEmail?: string | null): Promise<'owner' | 'customer' | 'guest'> {
   try {
-    const client = getSupabaseClient();
+    const client = getAuthClient();
     const { data: sessionData } = await client.auth.getSession();
     const session = sessionData?.session;
     if (!session) return 'guest';

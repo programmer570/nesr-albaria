@@ -80,6 +80,37 @@ export function getSupabaseClient(provider?: ProviderConfig): SupabaseClient {
 export const supabase = getSupabaseClient();
 
 /**
+ * عميل الحسابات (الدخول/التسجيل/الجلسة) — دائمًا على القاعدة الأساسية DB1
+ * لأن حسابات المستخدمين والأدوار والعناوين محفوظة عليها، ولا يجوز أن تتبع التبديل الاحتياطي.
+ */
+export function getAuthClient(): SupabaseClient {
+  const p = DB_PROVIDERS[0];
+  const existing = clientsMap.get(p.id);
+  if (existing) return existing;
+  const client = createClient(p.url, p.key, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  });
+  clientsMap.set(p.id, client);
+  return client;
+}
+
+/**
+ * يمسح مؤشر التبديل القديم المتروك من الراوتر القديم (db-router.js)
+ * حتى يبدأ التطبيق دائمًا على القاعدة الأساسية ولا يضيع في قاعدة احتياطية فاضية.
+ */
+export function resetStaleActiveProvider(): void {
+  try {
+    const saved = localStorage.getItem(ACTIVE_KEY);
+    if (saved && saved !== DB_PROVIDERS[0].id) {
+      localStorage.setItem(ACTIVE_KEY, DB_PROVIDERS[0].id);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+
+/**
  * Converts a Supabase storage URL for product-images into a relative path fallback
  * so images load seamlessly from ./product-images/... on both root domains and subpaths.
  */
