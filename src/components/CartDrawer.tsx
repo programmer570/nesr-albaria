@@ -418,9 +418,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'cod', label: 'عند الاستلام', icon: '/pay-cod.png' },
-                    { id: 'vodafone_cash', label: 'فودافون كاش', icon: '/pay-vodafone.png' },
-                    { id: 'instapay', label: 'إنستاباي', icon: '/pay-instapay.png' },
+                    { id: 'cod', label: 'عند الاستلام', icon: './pay-cod.png' },
+                    { id: 'vodafone_cash', label: 'فودافون كاش', icon: './pay-vodafone.png' },
+                    { id: 'instapay', label: 'إنستاباي', icon: './pay-instapay.png' },
                   ].map((pm) => {
                     const active = payMethod === pm.id;
                     return (

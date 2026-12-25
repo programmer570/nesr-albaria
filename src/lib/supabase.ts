@@ -80,17 +80,27 @@ export function getSupabaseClient(provider?: ProviderConfig): SupabaseClient {
 export const supabase = getSupabaseClient();
 
 /**
- * Converts a Supabase storage URL for product-images into a local relative path fallback
- * so images load seamlessly from /product-images/... even if remote storage is slow or offline.
+ * Converts a Supabase storage URL for product-images into a relative path fallback
+ * so images load seamlessly from ./product-images/... on both root domains and subpaths.
  */
 export function getLocalImageFallback(url?: string | null): string | null {
   if (!url) return null;
   const marker = '/product-images/';
   const idx = url.indexOf(marker);
   if (idx !== -1) {
-    return url.slice(idx); // e.g. /product-images/products/1794...webp
+    return `.${url.slice(idx)}`; // e.g. ./product-images/products/1794...webp
   }
   return null;
+}
+
+/**
+ * Returns the exact current origin + pathname (preserving subpaths like /nesr-albaria/)
+ * so Supabase OAuth and password reset return to the right page instead of 404.
+ */
+export function getAppRedirectUrl(): string {
+  const path = window.location.pathname || '/';
+  const normalizedPath = path.endsWith('/') ? path : path.endsWith('.html') ? path : `${path}/`;
+  return `${window.location.origin}${normalizedPath}`;
 }
 
 /**

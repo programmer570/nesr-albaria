@@ -1,16 +1,22 @@
 import React, { useState } from 'react';
 import { Wifi, ArrowRight, MessageCircle, Check, X } from 'lucide-react';
-import type { WifiConfig, WifiCardType } from '../types';
+import type { StoreDisplayMode, WifiConfig, WifiCardType } from '../types';
 import { formatPrice } from '../lib/supabase';
 import { buildWhatsAppUrl } from '../lib/storeData';
 import { SmartImage } from '../components/SmartImage';
 
 interface WifiCardsPageProps {
+  displayMode?: StoreDisplayMode;
   wifiConfig: WifiConfig;
   onBack: () => void;
 }
 
-export const WifiCardsPage: React.FC<WifiCardsPageProps> = ({ wifiConfig, onBack }) => {
+export const WifiCardsPage: React.FC<WifiCardsPageProps> = ({
+  displayMode = 'store',
+  wifiConfig,
+  onBack,
+}) => {
+  const isExh = displayMode === 'exhibition';
   const [selectedCard, setSelectedCard] = useState<WifiCardType | null>(null);
   const activePosters = wifiConfig.images.filter((img) => !img.hidden);
   const cards = wifiConfig.types || [];
@@ -29,7 +35,7 @@ export const WifiCardsPage: React.FC<WifiCardsPageProps> = ({ wifiConfig, onBack
           className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 cursor-pointer"
         >
           <ArrowRight className="w-4 h-4" />
-          العودة للمتجر
+          {isExh ? 'العودة للمعرض' : 'العودة للمتجر'}
         </button>
         <span className="font-mono text-xs text-slate-500 tabular-nums">
           {cards.length} باقة واي فاي متاحة

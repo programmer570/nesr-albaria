@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, MapPin, Package, Save, User as UserIcon } from 'lucide-react';
+import { LogOut, MapPin, MessageCircle, Package, Save, User as UserIcon } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
-import type { CustomerAddress, Order } from '../types';
+import type { CustomerAddress, Order, StoreDisplayMode } from '../types';
 import { EGYPT_GOVERNORATES, formatDateAr, formatPrice, ORDER_STATUS_META } from '../lib/supabase';
-import { fetchUserOrders, saveCustomerAddress } from '../lib/storeData';
+import { buildWhatsAppUrl, fetchUserOrders, saveCustomerAddress } from '../lib/storeData';
 
 interface AccountPageProps {
+  displayMode?: StoreDisplayMode;
   user: User;
   savedAddress: CustomerAddress | null;
   onAddressSaved: (addr: CustomerAddress) => void;
@@ -14,12 +15,14 @@ interface AccountPageProps {
 }
 
 export const AccountPage: React.FC<AccountPageProps> = ({
+  displayMode = 'store',
   user,
   savedAddress,
   onAddressSaved,
   onSignOut,
   onToast,
 }) => {
+  const isExh = displayMode === 'exhibition';
   const [orders, setOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -50,10 +53,10 @@ export const AccountPage: React.FC<AccountPageProps> = ({
       };
       const { error } = await saveCustomerAddress(payload);
       if (error) {
-        onToast('error', 'تعذر حفظ العنوان الآن');
+        onToast('error', 'تعذر حفظ البيانات الآن');
       } else {
         onAddressSaved(payload);
-        onToast('success', 'تم حفظ عنوان الشحن الافتراضي بنجاح');
+        onToast('success', isExh ? 'تم حفظ بيانات التواصل بنجاح' : 'تم حفظ عنوان الشحن الافتراضي بنجاح');
       }
     } finally {
       setSaving(false);
@@ -94,7 +97,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
         >
           <div className="flex items-center gap-2 font-display font-semibold text-base text-slate-900 dark:text-white">
             <MapPin className="w-5 h-5 text-blue-700 dark:text-blue-400" />
-            عنوان الشحن المحفوظ
+            {isExh ? 'بيانات التواصل المحفوظة' : 'عنوان الشحن المحفوظ'}
           </div>
           <input
             type="text"
@@ -139,48 +142,75 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           </button>
         </form>
 
-        {/* Orders History */}
+        {/* Orders History (Store) or Exhibition Direct Inquiry Panel */}
         <div className="lg:col-span-7 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-          <div className="flex items-center gap-2 font-display font-semibold text-base text-slate-900 dark:text-white">
-            <Package className="w-5 h-5 text-blue-700 dark:text-blue-400" />
-            سجل طلباتي ({orders.length})
-          </div>
-
-          {loadingOrders ? (
-            <p className="text-sm text-slate-400 py-8 text-center">جاري تحميل الطلبات...</p>
-          ) : orders.length === 0 ? (
-            <p className="text-sm text-slate-500 py-8 text-center">
-              لا توجد طلبات مرتبطة بهذا الحساب حتى الآن.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {orders.map((ord) => {
-                const m = ORDER_STATUS_META[ord.status] || ORDER_STATUS_META.pending;
-                return (
-                  <div key={ord.id} className="py-4 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <span className="font-mono font-bold text-sm text-slate-900 dark:text-white tabular-nums">
-                        #{ord.id}
-                      </span>
-                      <span className="mx-2 text-slate-300 dark:text-slate-700">·</span>
-                      <span className="text-xs text-slate-500">{formatDateAr(ord.created_at)}</span>
-                      {ord.city && (
-                        <>
-                          <span className="mx-2 text-slate-300 dark:text-slate-700">·</span>
-                          <span className="text-xs text-slate-500">{ord.city}</span>
-                        </>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono font-bold text-sm tabular-nums">{formatPrice(ord.total)}</span>
-                      <span className={`px-2.5 py-1 rounded-md border text-xs font-semibold ${m.colorClass}`}>
-                        {m.label}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+          {isExh ? (
+            <div className="py-10 text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <MessageCircle className="w-7 h-7" />
+              </div>
+              <div className="space-y-1.5 max-w-md mx-auto">
+                <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                  تواصل مباشر مع معرض نسر البرية
+                </h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+                  المعرض يعمل بنظام الكتالوج — استعرض أي منتج وتواصل معنا مباشرة عبر واتساب للاستفسار عن السعر والتوفر.
+                </p>
+              </div>
+              <a
+                href={buildWhatsAppUrl('مرحباً أ/ يوسف شحاته، أود الاستفسار عن منتجات معرض نسر البرية')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 h-11 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                تواصل عبر واتساب
+              </a>
             </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 font-display font-semibold text-base text-slate-900 dark:text-white">
+                <Package className="w-5 h-5 text-blue-700 dark:text-blue-400" />
+                سجل طلباتي ({orders.length})
+              </div>
+
+              {loadingOrders ? (
+                <p className="text-sm text-slate-400 py-8 text-center">جاري تحميل الطلبات...</p>
+              ) : orders.length === 0 ? (
+                <p className="text-sm text-slate-500 py-8 text-center">
+                  لا توجد طلبات مرتبطة بهذا الحساب حتى الآن.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {orders.map((ord) => {
+                    const m = ORDER_STATUS_META[ord.status] || ORDER_STATUS_META.pending;
+                    return (
+                      <div key={ord.id} className="py-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <span className="font-mono font-bold text-sm text-slate-900 dark:text-white tabular-nums">
+                            #{ord.id}
+                          </span>
+                          <span className="mx-2 text-slate-300 dark:text-slate-700">·</span>
+                          <span className="text-xs text-slate-500">{formatDateAr(ord.created_at)}</span>
+                          {ord.city && (
+                            <>
+                              <span className="mx-2 text-slate-300 dark:text-slate-700">·</span>
+                              <span className="text-xs text-slate-500">{ord.city}</span>
+                            </>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono font-bold text-sm tabular-nums">{formatPrice(ord.total)}</span>
+                          <span className={`px-2.5 py-1 rounded-md border text-xs font-semibold ${m.colorClass}`}>
+                            {m.label}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

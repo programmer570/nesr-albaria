@@ -18,6 +18,12 @@ import type {
   TelecomPackage,
   WalletWithdrawLocks,
   WifiConfig,
+  AppDownloadSettings,
+  OrderItem,
+  RegisteredStoreUser,
+  StoreUserStats,
+  StoreVisitStats,
+  VisitDetailEntry,
 } from '../types';
 import { DB_PROVIDERS, getActiveProvider, getSupabaseClient, setActiveProvider } from './supabase';
 
@@ -442,16 +448,416 @@ export async function fetchAllOrdersAdmin(): Promise<Order[]> {
   }
 }
 
-export async function checkUserStoreRole(): Promise<'owner' | 'customer' | 'guest'> {
+export async function checkUserStoreRole(userEmail?: string | null): Promise<'owner' | 'customer' | 'guest'> {
   try {
     const client = getSupabaseClient();
     const { data: sessionData } = await client.auth.getSession();
-    if (!sessionData?.session) return 'guest';
+    const session = sessionData?.session;
+    if (!session) return 'guest';
+
+    let role: string | null = null;
     const { data, error } = await client.rpc('get_store_role');
-    if (error) return 'customer';
-    if (data === 'owner' || data === 'admin' || data === 'super_admin') return 'owner';
+    if (!error && data) {
+      role = String(data).trim().toLowerCase();
+    }
+    if (role === 'owner' || role === 'admin' || role === 'super_admin') {
+      return 'owner';
+    }
+
+    // Exact legacy fallback: verify against server-side list_store_owners RPC
+    const email = (userEmail || session.user?.email || '').trim().toLowerCase();
+    if (email) {
+      const ownRes = await client.rpc('list_store_owners');
+      if (
+        ownRes &&
+        !ownRes.error &&
+        Array.isArray(ownRes.data) &&
+        ownRes.data.some((o: { email?: string }) => String(o?.email || '').trim().toLowerCase() === email)
+      ) {
+        return 'owner';
+      }
+    }
     return 'customer';
   } catch {
     return 'customer';
   }
 }
+
+/* ===== Equal-Permissions Co-Owner Management (exact legacy RPCs) ===== */
+export async function listStoreOwners() {
+  return getSupabaseClient().rpc('list_store_owners');
+}
+
+export async function addStoreOwner(email: string, name: string) {
+  return getSupabaseClient().rpc('add_store_owner', {
+    p_email: email.trim().toLowerCase(),
+    p_name: name.trim(),
+  });
+}
+
+export async function removeStoreOwner(email: string) {
+  return getSupabaseClient().rpc('remove_store_owner', {
+    p_email: email.trim().toLowerCase(),
+  });
+}
+
+export async function listRegisteredStoreUsers() {
+  return getSupabaseClient().rpc('store_users_list', { p_scope: 'all' });
+}
+
+export async function fetchSiteSettingJson<T>(key: string, fallback: T): Promise<T> {
+  try {
+    const { data, error } = await getSupabaseClient()
+      .from('site_settings')
+      .select('value')
+      .eq('key', key)
+      .maybeSingle();
+    if (error || !data?.value) return fallback;
+    return JSON.parse(data.value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function upsertPaymentSetting(pm: PaymentSetting) {
+  return getSupabaseClient()
+    .from('payment_settings')
+    .upsert(
+      {
+        method: pm.method,
+        account_number: pm.account_number ?? null,
+        beneficiary_name: pm.beneficiary_name ?? null,
+        instructions: pm.instructions ?? null,
+        is_enabled: pm.is_enabled !== false,
+      },
+      { onConflict: 'method' },
+    );
+}
+
+/* ===== Legacy Analytics, Cairo Timezone, 12-Month History & Order Details ===== */
+export function getMonthKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function getCairoDateParts(iso?: string | number | null): { day: string; month: string } | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  try {
+    const day = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Cairo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+    return { day, month: day.slice(0, 7) };
+  } catch {
+    const day = d.toISOString().slice(0, 10);
+    return { day, month: day.slice(0, 7) };
+  }
+}
+
+export function formatCairoDateTimeAr(iso?: string | number | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    return d.toLocaleString('ar-EG', {
+      timeZone: 'Africa/Cairo',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return d.toLocaleString('ar-EG');
+  }
+}
+
+export async function fetchStoreUserStats(): Promise<{
+  stats: StoreUserStats | null;
+  users: RegisteredStoreUser[];
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  const [statsRes, listRes] = await Promise.all([
+    client.rpc('store_user_stats').then((r) => r, () => ({ data: null, error: { message: 'unavailable' } })),
+    client
+      .rpc('store_users_list', { p_scope: 'all' })
+      .then((r) => r, () => ({ data: null, error: { message: 'unavailable' } })),
+  ]);
+
+  let stats: StoreUserStats | null =
+    statsRes && !statsRes.error && statsRes.data ? (statsRes.data as StoreUserStats) : null;
+  const rawList = listRes && !listRes.error && Array.isArray(listRes.data) ? (listRes.data as RegisteredStoreUser[]) : [];
+
+  // Deduplicate exact user list and recalculate today/month in Africa/Cairo timezone (matches legacy store)
+  if (rawList.length > 0) {
+    const nowC = getCairoDateParts(new Date().toISOString());
+    const seen = new Set<string>();
+    const deduped: RegisteredStoreUser[] = [];
+    let total = 0;
+    let today = 0;
+    let month = 0;
+
+    rawList.forEach((u) => {
+      const k = String(u.id || u.user_id || u.email || '').toLowerCase();
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      deduped.push(u);
+      total += 1;
+      const c = getCairoDateParts(u.created_at);
+      if (c && nowC) {
+        if (c.day === nowC.day) today += 1;
+        if (c.month === nowC.month) month += 1;
+      }
+    });
+
+    deduped.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+    stats = { total, today, month };
+    return { stats, users: deduped };
+  }
+
+  return {
+    stats,
+    users: [],
+    error: listRes?.error?.message,
+  };
+}
+
+export async function fetchStoreVisitStats(monthKey: string): Promise<StoreVisitStats | null> {
+  try {
+    const { data, error } = await getSupabaseClient().rpc('get_store_visit_stats', {
+      p_month_key: monthKey,
+    });
+    if (error || !data) return null;
+    return data as StoreVisitStats;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchStoreVisitDetails(params: {
+  kind: 'visit' | 'download';
+  platform: 'web' | 'app';
+  scope: 'today' | 'month';
+  monthKey: string;
+}): Promise<VisitDetailEntry[]> {
+  try {
+    const { data, error } = await getSupabaseClient().rpc('get_store_visit_details', {
+      p_kind: params.kind,
+      p_platform: params.platform,
+      p_scope: params.scope,
+      p_month_key: params.monthKey,
+    });
+    if (error || !Array.isArray(data)) return [];
+
+    // Group identical email or visitor_id exactly like legacy modal
+    const grouped = new Map<string, VisitDetailEntry>();
+    data.forEach((r: { email?: string; visitor_id?: string; name?: string; ts?: string | number; source_label?: string }) => {
+      const em = String(r.email || '').trim().toLowerCase();
+      const vid = String(r.visitor_id || '').trim();
+      const key = em || (vid ? `v:${vid}` : '');
+      if (!key) return;
+      const t = new Date(r.ts || 0).getTime() || 0;
+      const cur = grouped.get(key);
+      if (!cur) {
+        grouped.set(key, {
+          email: em,
+          visitor_id: vid,
+          name: String(r.name || '').trim(),
+          ts: t,
+          count: 1,
+          times: t ? [t] : [],
+          source_label: r.source_label,
+        });
+      } else {
+        cur.count = (cur.count || 0) + 1;
+        if (t) {
+          cur.times = [...(cur.times || []), t];
+          if (t > Number(cur.ts || 0)) cur.ts = t;
+        }
+        if (!cur.name && r.name) cur.name = String(r.name).trim();
+      }
+    });
+
+    return Array.from(grouped.values())
+      .map((entry) => ({
+        ...entry,
+        times: (entry.times || []).sort((a, b) => b - a),
+      }))
+      .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchEarliestOrderDate(): Promise<Date | null> {
+  try {
+    const { data, error } = await getSupabaseClient()
+      .from('orders')
+      .select('created_at')
+      .order('created_at', { ascending: true })
+      .limit(1);
+    if (error || !data?.[0]?.created_at) return null;
+    const d = new Date(data[0].created_at);
+    return Number.isNaN(d.getTime()) ? null : d;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchOrdersByMonth(monthKey: string): Promise<{ orders: Order[]; error?: string }> {
+  try {
+    const [yy, mm] = monthKey.split('-').map(Number);
+    const from = new Date(yy, mm - 1, 1).toISOString();
+    const to = new Date(yy, mm, 1).toISOString();
+    const { data, error } = await getSupabaseClient()
+      .from('orders')
+      .select('*')
+      .gte('created_at', from)
+      .lt('created_at', to)
+      .order('created_at', { ascending: false });
+    if (error) return { orders: [], error: error.message };
+    return { orders: (data || []) as Order[] };
+  } catch (err) {
+    return { orders: [], error: String((err as Error)?.message || 'error') };
+  }
+}
+
+export async function fetchOrdersSince(fromIso: string): Promise<Order[]> {
+  try {
+    const { data, error } = await getSupabaseClient()
+      .from('orders')
+      .select('id,total,status,created_at')
+      .gte('created_at', fromIso)
+      .order('created_at', { ascending: false })
+      .limit(2000);
+    if (error || !data) return [];
+    return data as Order[];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchOrderItemsMap(orderIds: number[]): Promise<Record<number, OrderItem[]>> {
+  const map: Record<number, OrderItem[]> = {};
+  if (!orderIds.length) return map;
+  const client = getSupabaseClient();
+  for (let i = 0; i < orderIds.length; i += 200) {
+    const chunk = orderIds.slice(i, i + 200);
+    const { data, error } = await client
+      .from('order_items')
+      .select('*')
+      .in('order_id', chunk);
+    if (!error && Array.isArray(data)) {
+      data.forEach((it: OrderItem & { order_id?: number; line_total?: number; unit_price?: number }) => {
+        const oid = Number(it.order_id);
+        if (!map[oid]) map[oid] = [];
+        map[oid].push(it);
+      });
+    }
+  }
+  return map;
+}
+
+export async function verifyOrderPayment(orderId: number) {
+  return getSupabaseClient().rpc('verify_order_payment', { p_order_id: orderId });
+}
+
+export async function rejectOrderPayment(orderId: number, reason: string) {
+  return getSupabaseClient().rpc('reject_order_payment', { p_order_id: orderId, p_reason: reason });
+}
+
+export async function fetchAppDownloadSettings(): Promise<AppDownloadSettings> {
+  const fallback: AppDownloadSettings = {
+    promptMode: 'optional',
+    directUrl: '',
+    qrTargetUrl: 'https://play.google.com/store/apps/details?id=io.github.programmer570.twa',
+    releaseVersion: '',
+  };
+  try {
+    const { data, error } = await getSupabaseClient()
+      .from('site_settings')
+      .select('key,value')
+      .in('key', [
+        'app_download_prompt_mode',
+        'app_direct_download_url',
+        'app_qr_target_url',
+        'app_release_v1',
+      ]);
+    if (error || !Array.isArray(data)) return fallback;
+    const map: Record<string, string> = {};
+    data.forEach((r: { key: string; value: string | null }) => {
+      if (r.key && r.value !== null) map[r.key] = String(r.value);
+    });
+    return {
+      promptMode: map.app_download_prompt_mode === 'mandatory' ? 'mandatory' : 'optional',
+      directUrl: (map.app_direct_download_url || '').trim(),
+      qrTargetUrl: (map.app_qr_target_url || fallback.qrTargetUrl).trim(),
+      releaseVersion: (map.app_release_v1 || '').trim(),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export async function saveAppDownloadSettings(settings: AppDownloadSettings) {
+  const rows = [
+    { key: 'app_download_prompt_mode', value: settings.promptMode },
+    { key: 'app_direct_download_url', value: settings.directUrl.trim() },
+    { key: 'app_qr_target_url', value: settings.qrTargetUrl.trim() },
+    { key: 'app_release_v1', value: settings.releaseVersion.trim() },
+  ];
+  return getSupabaseClient().from('site_settings').upsert(rows, { onConflict: 'key' });
+}
+
+export async function trackStoreVisitSafe(opts: {
+  email?: string | null;
+  name?: string | null;
+  mode?: StoreDisplayMode;
+}) {
+  try {
+    const gap = 30 * 60 * 1000;
+    const now = Date.now();
+    const last = Number(localStorage.getItem('nasr_last_vis_web') || 0);
+    if (last && now - last < gap && now >= last) return;
+    localStorage.setItem('nasr_last_vis_web', String(now));
+
+    let vid = localStorage.getItem('nasr_visitor_id') || '';
+    if (!vid) {
+      vid = `v_${now.toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem('nasr_visitor_id', vid);
+    }
+
+    const client = getSupabaseClient();
+    const isStandalone =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(display-mode: standalone)').matches ||
+        (navigator as { standalone?: boolean }).standalone === true);
+    const platform = isStandalone ? 'app' : 'web';
+
+    const { error } = await client.rpc('track_store_event', {
+      p_visitor_id: vid,
+      p_kind: 'visit',
+      p_platform: platform,
+      p_source: isStandalone ? 'app_open' : 'web_open',
+      p_install: false,
+      p_name: opts.name || '',
+      p_email: opts.email || '',
+      p_mode: opts.mode || 'store',
+    });
+    if (error) {
+      await client.rpc('track_store_analytics', {
+        p_visitor_id: vid,
+        p_kind: 'visit',
+        p_platform: platform,
+        p_source: isStandalone ? 'app_open' : 'web_open',
+      });
+    }
+  } catch {
+    // non-blocking analytics
+  }
+}
+

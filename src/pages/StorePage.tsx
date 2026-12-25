@@ -48,6 +48,7 @@ interface StorePageProps {
   wifiConfig: WifiConfig;
   stripVisibility: StripVisibility;
   broadcasts: BroadcastAnnouncement[];
+  heroImage?: string | null;
   loading: boolean;
   wishlist: number[];
   onToggleWish: (id: number) => void;
@@ -73,6 +74,7 @@ export const StorePage: React.FC<StorePageProps> = ({
   wifiConfig,
   stripVisibility,
   broadcasts,
+  heroImage,
   loading,
   wishlist,
   onToggleWish,
@@ -236,17 +238,35 @@ export const StorePage: React.FC<StorePageProps> = ({
       {/* 1. Flagship Split Editorial Hero */}
       {stripVisibility.hero !== false && (
         <section className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch rounded-2xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div
+            className={`grid grid-cols-1 lg:grid-cols-12 items-stretch rounded-2xl overflow-hidden shadow-sm border ${
+              isExh
+                ? 'bg-gradient-to-l from-slate-950 via-slate-900 to-emerald-950 text-white border-emerald-800/50'
+                : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800'
+            }`}
+          >
             <div className="lg:col-span-5 p-7 sm:p-10 lg:p-12 flex flex-col justify-center">
-              <span className="text-xs font-semibold text-blue-700 dark:text-blue-400 mb-3">
+              <span
+                className={`text-xs font-semibold mb-3 ${
+                  isExh ? 'text-emerald-300' : 'text-blue-700 dark:text-blue-400'
+                }`}
+              >
                 {isExh ? 'معرض نسر البرية الرسمي · وضع العرض المباشر' : 'متجر نسر البرية الرسمي · مصر'}
               </span>
-              <h1 className="font-display font-bold text-3xl sm:text-4xl lg:text-[40px] leading-[1.2] text-slate-900 dark:text-white">
+              <h1
+                className={`font-display font-bold text-3xl sm:text-4xl lg:text-[40px] leading-[1.2] ${
+                  isExh ? 'text-white' : 'text-slate-900 dark:text-white'
+                }`}
+              >
                 {isExh
                   ? 'تشكيلة حصرية للعرض والاستفسار الفوري'
                   : 'إكسسوارات تقنية مختارة بمعايير عالمية'}
               </h1>
-              <p className="mt-4 text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-400 max-w-md">
+              <p
+                className={`mt-4 text-sm sm:text-base leading-relaxed max-w-md ${
+                  isExh ? 'text-slate-300' : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
                 {isExh
                   ? 'تصفح جميع منتجات المعرض والخصومات المتاحة والخدمات الإلكترونية وكروت الواي فاي، وتواصل معنا مباشرة عبر واتساب لمعرفة الأسعار والحجز الفوري.'
                   : 'شواحن سريعة، وصلات أصلية، سماعات، وجرابات فاخرة متوفرة للشحن الفوري لجميع محافظات مصر بأسعار شفافة ودفع مرن.'}
@@ -254,7 +274,11 @@ export const StorePage: React.FC<StorePageProps> = ({
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <a
                   href="#catalog"
-                  className="h-11 px-6 rounded-xl bg-slate-900 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                  className={`h-11 px-6 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    isExh
+                      ? 'bg-white text-slate-950 hover:bg-emerald-50'
+                      : 'bg-slate-900 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 text-white'
+                  }`}
                 >
                   {isExh ? 'تصفح المعرض' : 'تصفح المنتجات'}
                   <ArrowLeft className="w-4 h-4" />
@@ -264,7 +288,7 @@ export const StorePage: React.FC<StorePageProps> = ({
                     href={buildWhatsAppUrl('مرحباً أ/ يوسف شحاته، أود الاستفسار عن منتجات معرض نسر البرية')}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                    className="h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                   >
                     <MessageCircle className="w-4 h-4" />
                     تواصل واتساب
@@ -282,33 +306,63 @@ export const StorePage: React.FC<StorePageProps> = ({
             </div>
 
             <div className="lg:col-span-7 relative min-h-[260px] lg:min-h-[410px] bg-slate-100 dark:bg-slate-800">
-              <img
-                src={heroTechImg}
-                alt="تشكيلة نسر البرية لإكسسوارات الموبايل والكمبيوتر"
-                className="w-full h-full lg:absolute lg:inset-0 object-cover"
-              />
+              {heroImage ? (
+                <SmartImage
+                  src={heroImage}
+                  alt="تشكيلة نسر البرية لإكسسوارات الموبايل والكمبيوتر"
+                  className="w-full h-full lg:absolute lg:inset-0 object-cover"
+                />
+              ) : (
+                <img
+                  src={heroTechImg}
+                  alt="تشكيلة نسر البرية لإكسسوارات الموبايل والكمبيوتر"
+                  className="w-full h-full lg:absolute lg:inset-0 object-cover"
+                />
+              )}
+              {isExh && (
+                <div className="hidden lg:block absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-slate-950 to-transparent pointer-events-none" />
+              )}
             </div>
           </div>
 
           {/* Clean 3-column Trust Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            {[
-              {
-                icon: Truck,
-                title: 'شحن لجميع المحافظات',
-                desc: 'توصيل موثوق خلال 2 إلى 5 أيام عمل مع تتبع مباشر للطلب',
-              },
-              {
-                icon: CreditCard,
-                title: 'خيارات دفع مرنة',
-                desc: 'الدفع عند الاستلام، فودافون كاش، إنستاباي، فوري باي، ووي باي',
-              },
-              {
-                icon: ShieldCheck,
-                title: 'فحص وضمان قبل الشحن',
-                desc: 'كل منتج يُفحص بعناية قبل التسليم لضمان أعلى جودة وكفاءة',
-              },
-            ].map((item) => {
+            {(isExh
+              ? [
+                  {
+                    icon: MessageCircle,
+                    title: 'استفسار وحجز عبر واتساب',
+                    desc: 'تواصل معنا مباشرة للاستفسار عن السعر والتوفر والتفاصيل الفورية',
+                  },
+                  {
+                    icon: CreditCard,
+                    title: 'خيارات دفع مرنة',
+                    desc: 'فودافون كاش، إنستاباي، فوري باي، وي باي، والدفع عند الاستلام',
+                  },
+                  {
+                    icon: ShieldCheck,
+                    title: 'جودة مضمونة ومفحوصة',
+                    desc: 'كل منتج في المعرض يتم فحصه بعناية لضمان أعلى كفاءة وجودة',
+                  },
+                ]
+              : [
+                  {
+                    icon: Truck,
+                    title: 'شحن لجميع المحافظات',
+                    desc: 'توصيل موثوق خلال 2 إلى 5 أيام عمل مع تتبع مباشر للطلب',
+                  },
+                  {
+                    icon: CreditCard,
+                    title: 'خيارات دفع مرنة',
+                    desc: 'الدفع عند الاستلام، فودافون كاش، إنستاباي، فوري باي، ووي باي',
+                  },
+                  {
+                    icon: ShieldCheck,
+                    title: 'فحص وضمان قبل الشحن',
+                    desc: 'كل منتج يُفحص بعناية قبل التسليم لضمان أعلى جودة وكفاءة',
+                  },
+                ]
+            ).map((item) => {
               const Icon = item.icon;
               return (
                 <div
@@ -523,7 +577,7 @@ export const StorePage: React.FC<StorePageProps> = ({
                 عروض وفيديوهات حصرية
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                شاهد المنتجات على الطبيعة قبل الطلب
+                {isExh ? 'شاهد المنتجات على الطبيعة قبل الاستفسار' : 'شاهد المنتجات على الطبيعة قبل الطلب'}
               </p>
             </div>
             <button

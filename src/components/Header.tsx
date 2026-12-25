@@ -25,6 +25,7 @@ interface HeaderProps {
   onToggleTheme: () => void;
   userDisplayName?: string | null;
   broadcasts: BroadcastAnnouncement[];
+  isOwner?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -37,6 +38,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTheme,
   userDisplayName,
   broadcasts,
+  isOwner = false,
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const isExh = displayMode === 'exhibition';
@@ -45,9 +47,16 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'store', label: isExh ? 'المعرض' : 'المتجر', icon: Store },
     { id: 'showroom', label: 'المرئيات', icon: Images },
     { id: 'services', label: 'الخدمات', icon: Wifi },
-    { id: 'track', label: 'تتبع الطلب', icon: PackageSearch },
-    { id: 'admin', label: 'الإدارة', icon: LayoutDashboard },
+    ...(!isExh ? [{ id: 'track' as PageRoute, label: 'تتبع الطلب', icon: PackageSearch }] : []),
+    ...(isOwner ? [{ id: 'admin' as PageRoute, label: 'الإدارة', icon: LayoutDashboard }] : []),
   ];
+
+  const mobileColsClass =
+    navItems.length >= 5
+      ? 'grid-cols-5'
+      : navItems.length === 4
+        ? 'grid-cols-4'
+        : 'grid-cols-3';
 
   return (
     <>
@@ -60,7 +69,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-2.5 shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-600 rounded-lg cursor-pointer"
           >
             <img
-              src="/logo.webp"
+              src="./logo.webp"
               alt="نسر البرية"
               className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 bg-white"
             />
@@ -148,7 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="التنقل السريع"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-[58px] bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 px-1"
+        className={`md:hidden fixed bottom-0 inset-x-0 z-40 h-[58px] bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid ${mobileColsClass} px-1`}
       >
         {navItems.map((item) => {
           const Icon = item.icon;

@@ -8,22 +8,22 @@ import {
   User as UserIcon,
   ArrowRight,
   CheckCircle2,
-  ShieldCheck,
-  Sparkles,
-  Zap,
+  Check,
 } from 'lucide-react';
-import { getSupabaseClient, normalizeEgyptPhone } from '../lib/supabase';
+import type { StoreDisplayMode } from '../types';
+import { getAppRedirectUrl, getSupabaseClient, normalizeEgyptPhone } from '../lib/supabase';
 import { registerPhoneAccount } from '../lib/storeData';
 import authShowcaseImg from '../assets/images/auth_studio_showcase_1797637820477.jpg';
 
 interface AuthPageProps {
+  displayMode: StoreDisplayMode;
   onSuccess: () => void;
   onBackStore: () => void;
   onToast: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
 type AuthMode = 'login' | 'signup' | 'forgot';
-type ManualMethod = 'email' | 'phone';
+type DetectedType = 'idle' | 'email' | 'phone';
 
 function calcPasswordStrength(pw: string): { score: number; label: string; color: string } {
   let score = 0;
@@ -39,13 +39,42 @@ function calcPasswordStrength(pw: string): { score: number; label: string; color
   return { score: 4, label: 'ممتازة', color: 'bg-emerald-500' };
 }
 
-export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onToast }) => {
+function detectIdentifierType(raw: string): DetectedType {
+  const v = raw.trim();
+  if (!v) return 'idle';
+  if (/[a-zA-Z@._-]/.test(v) && !/^[\d\s+\-()]+$/.test(v)) return 'email';
+  if (/^[0-9+]/.test(v) && /^[\d\s+\-()]+$/.test(v)) return 'phone';
+  return 'email';
+}
+
+const EgyptFlagSvg: React.FC = () => (
+  <svg
+    viewBox="0 0 30 20"
+    className="w-5 h-3.5 rounded-[3px] shadow-2xs shrink-0 ring-1 ring-black/10"
+    aria-hidden="true"
+  >
+    <rect width="30" height="6.67" fill="#CE1126" />
+    <rect y="6.67" width="30" height="6.67" fill="#FFFFFF" />
+    <rect y="13.33" width="30" height="6.67" fill="#000000" />
+    <circle cx="15" cy="10" r="1.8" fill="#C09300" />
+  </svg>
+);
+
+export const AuthPage: React.FC<AuthPageProps> = ({
+  displayMode,
+  onSuccess,
+  onBackStore,
+  onToast,
+}) => {
+  const isExh = displayMode === 'exhibition';
+  const brandFull = isExh ? 'معرض نسر البرية الرسمي' : 'متجر نسر البرية الرسمي';
+  const brandShort = isExh ? 'معرض نسر البرية' : 'متجر نسر البرية';
+  const backLabel = isExh ? 'العودة للمعرض' : 'العودة للمتجر';
+
   const [mode, setMode] = useState<AuthMode>('login');
-  const [method, setMethod] = useState<ManualMethod>('email');
 
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -53,6 +82,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
+
+  const detectedType = useMemo(() => {
+    if (mode === 'forgot') return 'email';
+    return detectIdentifierType(identifier);
+  }, [identifier, mode]);
+
+  const isPhoneMode = detectedType === 'phone';
+  const normalizedPhone = useMemo(
+    () => (isPhoneMode ? normalizeEgyptPhone(identifier) : null),
+    [identifier, isPhoneMode],
+  );
+  const isEmailValid = useMemo(
+    () => detectedType === 'email' && /^\S+@\S+\.\S+$/.test(identifier.trim()),
+    [identifier, detectedType],
+  );
 
   const pwStrength = useMemo(() => calcPasswordStrength(password), [password]);
 
@@ -66,23 +110,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
     resetMessages();
   };
 
-  const switchMethod = (mt: ManualMethod) => {
-    setMethod(mt);
-    resetMessages();
-  };
-
   const handleGoogleSignIn = async () => {
     resetMessages();
     setSubmitting(true);
     try {
+      const redirectTo = getAppRedirectUrl();
       const { error } = await getSupabaseClient().auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo,
+          queryParams: { prompt: 'select_account' },
         },
       });
       if (error) {
-        setErrorMsg('تعذر بدء تسجيل الدخول عبر Google، تأكد من إعدادات الحساب');
+        setErrorMsg('تعذر بدء تسجيل الدخول عبر Google، حاول مرة أخرى');
       }
     } catch {
       setErrorMsg('حدث خطأ أثناء الاتصال بخدمة Google');
@@ -96,17 +137,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
     resetMessages();
 
     const client = getSupabaseClient();
+    const rawId = identifier.trim();
 
-    // FORGOT PASSWORD (Email)
     if (mode === 'forgot') {
-      if (!email.trim() || !email.includes('@')) {
+      if (!rawId || !/^\S+@\S+\.\S+$/.test(rawId)) {
         setErrorMsg('برجاء إدخال بريد إلكتروني صحيح لاستعادة كلمة المرور');
         return;
       }
       setSubmitting(true);
       try {
-        const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: window.location.origin,
+        const { error } = await client.auth.resetPasswordForEmail(rawId.toLowerCase(), {
+          redirectTo: getAppRedirectUrl(),
         });
         if (error) {
           setErrorMsg('تعذر إرسال رابط الاستعادة حالياً، تأكد من البريد المدخل');
@@ -120,16 +161,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
       return;
     }
 
-    // MANUAL VALIDATION
-    if (method === 'email') {
-      if (!email.trim() || !email.includes('@')) {
+    if (!rawId) {
+      setErrorMsg('برجاء إدخال البريد الإلكتروني أو رقم الهاتف');
+      return;
+    }
+
+    const activeMethod: 'email' | 'phone' = detectIdentifierType(rawId) === 'phone' ? 'phone' : 'email';
+
+    if (activeMethod === 'email') {
+      if (!/^\S+@\S+\.\S+$/.test(rawId)) {
         setErrorMsg('برجاء إدخال بريد إلكتروني صحيح');
         return;
       }
     } else {
-      const norm = normalizeEgyptPhone(phone);
+      const norm = normalizeEgyptPhone(rawId);
       if (!norm) {
-        setErrorMsg('برجاء إدخال رقم هاتف مصري صحيح يبدأ بـ 010 أو 011 أو 012 أو 015');
+        setErrorMsg('برجاء إدخال رقم هاتف صحيح');
         return;
       }
     }
@@ -141,7 +188,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
 
     if (mode === 'signup') {
       if (!fullName.trim() || fullName.trim().length < 2) {
-        setErrorMsg('برجاء إدخال الاسم بالكامل');
+        setErrorMsg('برجاء إدخال الاسم الكامل');
         return;
       }
       if (password !== confirmPassword) {
@@ -152,52 +199,52 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
 
     setSubmitting(true);
     try {
-      if (method === 'email') {
+      if (activeMethod === 'email') {
+        const emailClean = rawId.toLowerCase();
         if (mode === 'login') {
           const { error } = await client.auth.signInWithPassword({
-            email: email.trim().toLowerCase(),
+            email: emailClean,
             password,
           });
           if (error) {
             setErrorMsg('البريد الإلكتروني أو كلمة المرور غير صحيحة');
             return;
           }
-          onToast('success', 'مرحباً بعودتك! تم تسجيل الدخول بنجاح');
+          onToast('success', 'تم تسجيل الدخول بنجاح');
           onSuccess();
         } else {
           const { data, error } = await client.auth.signUp({
-            email: email.trim().toLowerCase(),
+            email: emailClean,
             password,
             options: {
+              emailRedirectTo: getAppRedirectUrl(),
               data: { full_name: fullName.trim() },
             },
           });
           if (error) {
             if (/already|registered|exists/i.test(error.message)) {
-              setErrorMsg('هذا البريد الإلكتروني مسجل بالفعل — جرّب تسجيل الدخول');
+              setErrorMsg('هذا البريد الإلكتروني مسجل بالفعل — يمكنك تسجيل الدخول');
             } else {
               setErrorMsg('تعذر إنشاء الحساب حالياً، تأكد من البيانات وحاول مرة أخرى');
             }
             return;
           }
           if (data.session) {
-            onToast('success', 'تم إنشاء حسابك وتسجيل الدخول بنجاح');
+            onToast('success', 'تم إنشاء حسابك بنجاح');
             onSuccess();
           } else {
-            setInfoMsg('تم إنشاء الحساب! افحص بريدك الإلكتروني لتأكيد التفعيل قبل تسجيل الدخول.');
+            setInfoMsg('تم إنشاء الحساب بنجاح. تحقق من بريدك الإلكتروني لتأكيد التفعيل.');
             onToast('info', 'تحقق من بريدك الإلكتروني لتأكيد الحساب');
           }
         }
       } else {
-        // PHONE AUTH
-        const normPhone = normalizeEgyptPhone(phone)!;
+        const normPhone = normalizeEgyptPhone(rawId)!;
         if (mode === 'login') {
           const { error } = await client.auth.signInWithPassword({
             phone: normPhone,
             password,
           });
           if (error) {
-            // Try E.164 +20 format too
             const intl = '+20' + normPhone.slice(1);
             const retry = await client.auth.signInWithPassword({
               phone: intl,
@@ -208,10 +255,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
               return;
             }
           }
-          onToast('success', 'مرحباً بعودتك! تم تسجيل الدخول برقم الهاتف');
+          onToast('success', 'تم تسجيل الدخول بنجاح');
           onSuccess();
         } else {
-          // Register via existing Supabase phone-auth Edge Function
           const res = await registerPhoneAccount({
             phone: normPhone,
             password,
@@ -223,17 +269,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
             } else if (res.error === 'weak_password') {
               setErrorMsg('كلمة المرور ضعيفة، يجب أن تكون 6 أحرف على الأقل');
             } else {
-              setErrorMsg('تعذر إنشاء الحساب برقم الهاتف حالياً، جرّب التسجيل بالبريد الإلكتروني');
+              setErrorMsg('تعذر إنشاء الحساب برقم الهاتف حالياً، جرّب البريد الإلكتروني');
             }
             return;
           }
-          // Auto sign-in right after registration
           const loginRes = await client.auth.signInWithPassword({
             phone: normPhone,
             password,
           });
           if (!loginRes.error) {
-            onToast('success', 'تم إنشاء حسابك برقم الهاتف بنجاح');
+            onToast('success', 'تم إنشاء حسابك بنجاح');
             onSuccess();
           } else {
             setInfoMsg('تم إنشاء الحساب بنجاح! يمكنك الآن تسجيل الدخول برقم هاتفك.');
@@ -248,48 +293,112 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
     }
   };
 
+  // Global clean editorial copy for the showcase panel (strictly separated for Exhibition vs Store)
+  const showcaseHeadline =
+    mode === 'signup'
+      ? isExh
+        ? 'انضم إلى معرض نسر البرية الرسمي'
+        : 'ابدأ تجربة تسوق أسرع وأكثر أماناً'
+      : 'تسجيل دخول فوري بالبريد الإلكتروني أو رقم الهاتف';
+
+  const showcaseSubtext =
+    mode === 'signup'
+      ? isExh
+        ? 'احفظ منتجاتك المفضلة واستكشف أحدث التشكيلات والخدمات وتواصل معنا مباشرة عبر واتساب.'
+        : 'أنشئ حسابك للاستمتاع بإتمام طلبات أسرع، حفظ عناوينك، ومتابعة مشترياتك في مكان واحد.'
+      : isExh
+        ? 'وصول سريع إلى حسابك لاستعراض الكتالوج الكامل وحفظ مفضلتك والتواصل المباشر مع المعرض.'
+        : 'وصول آمن وسريع إلى حسابك لإدارة طلباتك ومفضلتك وعناوينك بكل سهولة.';
+
+  const showcaseHighlights =
+    mode === 'signup'
+      ? isExh
+        ? [
+            'تصفّح الكتالوج الكامل وأحدث العروض الحصرية',
+            'احفظ المنتجات المفضلة للرجوع إليها في أي وقت',
+            'استفسار وحجز فوري ومباشر عبر واتساب',
+          ]
+        : [
+            'إتمام الطلبات بخطوات سريعة وحفظ بياناتك بأمان',
+            'متابعة فورية لحالة طلباتك وسجل مشترياتك',
+            'وصول مبكر إلى العروض والمنتجات الحصرية',
+          ]
+      : isExh
+        ? [
+            'حساب موحّد ومشفّر لحماية بياناتك',
+            'استعراض سريع للمنتجات والخدمات وكروت الواي فاي',
+            'تواصل مباشر مع فريق المعرض عبر واتساب',
+          ]
+        : [
+            'حساب موحّد ومشفّر لحماية بياناتك ومشترياتك',
+            'إدارة كاملة للطلبات والعناوين والمفضلة',
+            'تجربة تسوق سلسة عبر جميع أجهزتك',
+          ];
+
   return (
     <div className="min-h-[calc(100vh-4rem)] max-w-[1380px] mx-auto px-4 sm:px-6 py-6 sm:py-10 flex items-center">
-      <div className="w-full grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl shadow-slate-200/50 dark:shadow-black/40">
+      <div className="w-full grid grid-cols-1 lg:grid-cols-12 rounded-[28px] overflow-hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-[0_24px_80px_-24px_rgba(15,23,42,0.18)] dark:shadow-black/50">
         {/* Form Side */}
-        <div className="lg:col-span-6 p-6 sm:p-10 lg:p-12 flex flex-col justify-between">
+        <div className="lg:col-span-6 p-6 sm:p-10 lg:p-14 flex flex-col justify-between">
           <div>
-            <button
-              type="button"
-              onClick={onBackStore}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white mb-6 transition-colors cursor-pointer"
-            >
-              <ArrowRight className="w-4 h-4" />
-              العودة للمتجر
-            </button>
+            {/* Top Bar: Back + Brand Logo */}
+            <div className="flex items-center justify-between gap-4 mb-8">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="./logo.webp"
+                  alt={brandShort}
+                  className="w-10 h-10 rounded-full object-cover bg-white ring-2 ring-slate-200/80 dark:ring-slate-700 shadow-xs"
+                />
+                <div className="leading-tight">
+                  <span className="font-display font-bold text-sm text-slate-900 dark:text-white block">
+                    {brandShort}
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {mode === 'signup' ? 'حساب جديد' : mode === 'forgot' ? 'استعادة الحساب' : 'بوابة الحساب'}
+                  </span>
+                </div>
+              </div>
 
+              <button
+                type="button"
+                onClick={onBackStore}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+                {backLabel}
+              </button>
+            </div>
+
+            {/* Heading */}
             <div className="space-y-1.5 mb-7">
-              <h1 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 dark:text-white">
+              <h1 className="font-display font-extrabold text-2xl sm:text-[32px] tracking-tight text-slate-900 dark:text-white">
                 {mode === 'login'
                   ? 'مرحباً بعودتك'
                   : mode === 'signup'
-                    ? 'إنشاء حساب جديد'
+                    ? 'إنشاء حساب'
                     : 'استعادة كلمة المرور'}
               </h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
                 {mode === 'login'
-                  ? 'سجّل دخولك بالبريد الإلكتروني أو رقم الهاتف لمتابعة طلباتك وعناوينك'
+                  ? 'اكتب بريدك الإلكتروني أو رقم هاتفك.'
                   : mode === 'signup'
-                    ? 'انضم إلى متجر نسر البرية لتجربة تسوق أسرع وحفظ الطلبات والعناوين'
-                    : 'أدخل بريدك الإلكتروني وسنرسل لك رابطاً آمناً لإعادة التعيين'}
+                    ? isExh
+                      ? 'سجّل بياناتك لإنشاء حسابك في المعرض وحفظ مفضلتك.'
+                      : 'سجّل بياناتك للاستمتاع بتجربة تسوق أسرع وحفظ طلباتك.'
+                    : 'أدخل بريدك الإلكتروني وسنرسل لك رابطاً لإعادة تعيين كلمة المرور.'}
               </p>
             </div>
 
-            {/* Mode Segmented Tabs */}
+            {/* Mode Segmented Switch */}
             {mode !== 'forgot' && (
-              <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-5">
+              <div className="grid grid-cols-2 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/90 mb-6 border border-slate-200/60 dark:border-slate-700/50">
                 <button
                   type="button"
                   onClick={() => switchMode('login')}
-                  className={`h-10 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
+                  className={`h-10 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
                     mode === 'login'
                       ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   تسجيل الدخول
@@ -297,10 +406,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
                 <button
                   type="button"
                   onClick={() => switchMode('signup')}
-                  className={`h-10 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
+                  className={`h-10 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
                     mode === 'signup'
                       ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   إنشاء حساب
@@ -308,42 +417,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
               </div>
             )}
 
-            {/* Manual Method Switcher: Email OR Phone */}
-            {mode !== 'forgot' && (
-              <div className="mb-5">
-                <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">
-                  اختر طريقة التسجيل اليدوي
-                </span>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => switchMethod('email')}
-                    className={`h-11 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                      method === 'email'
-                        ? 'border-blue-700 bg-blue-50/70 text-blue-700 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <Mail className="w-4 h-4" />
-                    البريد الإلكتروني
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchMethod('phone')}
-                    className={`h-11 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                      method === 'phone'
-                        ? 'border-blue-700 bg-blue-50/70 text-blue-700 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <Phone className="w-4 h-4" />
-                    رقم الهاتف
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Main Form */}
+            {/* Main Unified Smart Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'signup' && (
                 <div>
@@ -355,55 +429,92 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
                     <input
                       type="text"
                       required
+                      autoComplete="name"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="مثال: محمد أحمد"
-                      className="w-full h-11 pr-10 pl-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-700"
+                      placeholder=""
+                      className="w-full h-12 pr-10 pl-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 text-sm focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600 transition-all"
                     />
                   </div>
                 </div>
               )}
 
-              {method === 'email' || mode === 'forgot' ? (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    البريد الإلكتروني
+              {/* SMART AUTO-DETECT IDENTIFIER FIELD (Completely empty when idle, no @ symbol) */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {mode === 'forgot'
+                      ? 'البريد الإلكتروني'
+                      : 'أدخل البريد الإلكتروني أو رقم الهاتف'}
                   </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="email"
-                      dir="ltr"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
-                      className="w-full h-11 pr-10 pl-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-700"
-                    />
-                  </div>
+
+                  {mode !== 'forgot' && (isPhoneMode || detectedType === 'email') && (
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-semibold transition-colors ${
+                        (isPhoneMode && normalizedPhone) || isEmailValid
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-blue-700 dark:text-blue-400'
+                      }`}
+                    >
+                      {((isPhoneMode && normalizedPhone) || isEmailValid) && (
+                        <Check className="w-3 h-3" />
+                      )}
+                      {isPhoneMode
+                        ? normalizedPhone
+                          ? 'رقم صحيح'
+                          : 'رقم الهاتف'
+                        : isEmailValid
+                          ? 'بريد صحيح'
+                          : 'بريد إلكتروني'}
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    رقم الهاتف (مصر)
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="tel"
-                      dir="ltr"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="010 1234 5678"
-                      className="w-full h-11 pr-10 pl-16 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 text-sm font-mono text-right focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-700"
-                    />
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-500 border-r border-slate-200 dark:border-slate-700 pr-2">
+
+                <div className="relative flex items-center">
+                  {/* Right Icon dynamically adapts — no @ symbol when empty */}
+                  <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 transition-colors">
+                    {isPhoneMode ? (
+                      <Phone className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    ) : detectedType === 'email' ? (
+                      <Mail className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    ) : (
+                      <UserIcon className="w-4 h-4" />
+                    )}
+                  </div>
+
+                  <input
+                    type={mode === 'forgot' ? 'email' : 'text'}
+                    inputMode={isPhoneMode ? 'tel' : 'email'}
+                    autoComplete={isPhoneMode ? 'tel' : 'username'}
+                    dir="ltr"
+                    required
+                    value={identifier}
+                    onChange={(e) => {
+                      setIdentifier(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    placeholder=""
+                    className={`w-full h-12 pr-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 text-sm text-right focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600 transition-all ${
+                      isPhoneMode ? 'pl-[92px] font-mono tracking-wide' : 'pl-4'
+                    }`}
+                  />
+
+                  {/* Egypt +20 country badge appears smoothly ONLY when typing a phone number */}
+                  <div
+                    className={`absolute left-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xs transition-all duration-200 pointer-events-none ${
+                      isPhoneMode
+                        ? 'opacity-100 scale-100 translate-x-0'
+                        : 'opacity-0 scale-90 -translate-x-2'
+                    }`}
+                    aria-hidden={!isPhoneMode}
+                  >
+                    <EgyptFlagSvg />
+                    <span dir="ltr" className="text-xs font-mono font-bold text-slate-800 dark:text-slate-100">
                       +20
                     </span>
                   </div>
                 </div>
-              )}
+              </div>
 
               {mode !== 'forgot' && (
                 <div>
@@ -411,11 +522,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
                     <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       كلمة المرور
                     </label>
-                    {mode === 'login' && method === 'email' && (
+                    {mode === 'login' && !isPhoneMode && (
                       <button
                         type="button"
                         onClick={() => switchMode('forgot')}
-                        className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
                       >
                         نسيت كلمة المرور؟
                       </button>
@@ -427,22 +538,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
                       type={showPw ? 'text' : 'password'}
                       dir="ltr"
                       required
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full h-11 pr-10 pl-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-700"
+                      placeholder=""
+                      className="w-full h-12 pr-10 pl-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 text-sm text-right focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600 transition-all"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPw((v) => !v)}
                       aria-label={showPw ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                     >
                       {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
 
-                  {/* Password Strength Meter (Signup only) */}
                   {mode === 'signup' && password.length > 0 && (
                     <div className="mt-2.5 space-y-1.5">
                       <div className="grid grid-cols-4 gap-1.5">
@@ -477,10 +588,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
                       type={showPw ? 'text' : 'password'}
                       dir="ltr"
                       required
+                      autoComplete="new-password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="أعد كتابة كلمة المرور"
-                      className="w-full h-11 pr-10 pl-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-700"
+                      placeholder=""
+                      className="w-full h-12 pr-10 pl-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 text-sm text-right focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600 transition-all"
                     />
                   </div>
                 </div>
@@ -502,18 +614,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full h-12 rounded-xl bg-slate-900 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full h-12 rounded-xl bg-slate-900 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition-all cursor-pointer"
               >
                 {submitting
                   ? 'جاري المعالجة...'
                   : mode === 'login'
-                    ? method === 'email'
-                      ? 'تسجيل الدخول بالبريد الإلكتروني'
-                      : 'تسجيل الدخول برقم الهاتف'
+                    ? 'تسجيل الدخول'
                     : mode === 'signup'
-                      ? method === 'email'
-                        ? 'إنشاء الحساب بالبريد الإلكتروني'
-                        : 'إنشاء الحساب برقم الهاتف'
+                      ? 'إنشاء الحساب'
                       : 'إرسال رابط إعادة التعيين'}
               </button>
 
@@ -528,7 +636,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
               )}
             </form>
 
-            {/* Social Google OAuth Divider */}
+            {/* Social Google OAuth */}
             {mode !== 'forgot' && (
               <>
                 <div className="relative my-6">
@@ -536,7 +644,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
                     <div className="w-full border-t border-slate-200 dark:border-slate-800" />
                   </div>
                   <div className="relative flex justify-center text-xs">
-                    <span className="px-3 bg-white dark:bg-slate-900 text-slate-400">أو المتابعة عبر</span>
+                    <span className="px-3 bg-white dark:bg-slate-900 text-slate-400">
+                      أو
+                    </span>
                   </div>
                 </div>
 
@@ -544,7 +654,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
                   type="button"
                   disabled={submitting}
                   onClick={handleGoogleSignIn}
-                  className="w-full h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+                  className="w-full h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center justify-center gap-3 shadow-2xs transition-all cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
                     <path
@@ -571,46 +681,49 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess, onBackStore, onTo
           </div>
 
           <p className="mt-8 text-[11px] text-slate-400 text-center leading-relaxed">
-            بمتابعتك فإنك توافق على سياسة الخصوصية وشروط الاستخدام الخاصة بمتجر نسر البرية الرسمي.
+            بمتابعتك فإنك توافق على سياسة الخصوصية وشروط الاستخدام الخاصة بـ {brandFull}.
           </p>
         </div>
 
-        {/* Visual Editorial Showcase Side */}
-        <div className="hidden lg:flex lg:col-span-6 relative bg-slate-950 flex-col justify-end p-12 text-white overflow-hidden">
+        {/* Visual Editorial Showcase Side (Global Amazon/Apple Minimal Style — NO stacked cards) */}
+        <div className="hidden lg:flex lg:col-span-6 relative bg-slate-950 flex-col justify-between p-12 text-white overflow-hidden">
           <img
             src={authShowcaseImg}
-            alt="منتجات متجر نسر البرية"
-            className="absolute inset-0 w-full h-full object-cover"
+            alt={brandFull}
+            className="absolute inset-0 w-full h-full object-cover scale-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-slate-950/15" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/65 to-slate-950/30" />
 
+          {/* Top Brand Identity */}
+          <div className="relative flex items-center gap-3 self-start px-3.5 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/15">
+            <img
+              src="./logo.webp"
+              alt={brandShort}
+              className="w-8 h-8 rounded-full object-cover bg-white ring-1 ring-white/40"
+            />
+            <span className="font-display font-bold text-sm tracking-tight">
+              {brandFull}
+            </span>
+          </div>
+
+          {/* Bottom Clean Editorial Copy */}
           <div className="relative space-y-6 max-w-md">
-            <div className="flex items-center gap-3">
-              <img
-                src="/logo.webp"
-                alt="نسر البرية"
-                className="w-10 h-10 rounded-full object-cover bg-white ring-2 ring-white/20"
-              />
-              <span className="font-display font-bold text-xl">متجر نسر البرية الرسمي</span>
+            <div className="space-y-3">
+              <h2 className="font-display font-extrabold text-3xl leading-[1.3] tracking-tight">
+                {showcaseHeadline}
+              </h2>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                {showcaseSubtext}
+              </p>
             </div>
 
-            <h2 className="font-display font-bold text-3xl leading-snug">
-              تجربة تسوق متكاملة وحساب واحد لكل طلباتك
-            </h2>
-
-            <div className="space-y-3 pt-2 text-sm text-slate-200">
-              <div className="flex items-center gap-3">
-                <ShieldCheck className="w-5 h-5 text-blue-400 shrink-0" />
-                <span>حماية متقدمة لبياناتك وطلباتك مع مزامنة سحابية آمنة</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <Zap className="w-5 h-5 text-blue-400 shrink-0" />
-                <span>تسجيل فوري بالبريد الإلكتروني أو رقم الهاتف المصري</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <Sparkles className="w-5 h-5 text-blue-400 shrink-0" />
-                <span>حفظ العناوين، المفضلة، وتقييماتك وسجل الشحنات</span>
-              </div>
+            <div className="pt-5 border-t border-white/15 space-y-2.5">
+              {showcaseHighlights.map((item) => (
+                <div key={item} className="flex items-center gap-2.5 text-sm text-slate-100">
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>{item}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>

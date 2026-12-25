@@ -326,14 +326,29 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 pt-2 text-xs text-slate-600 dark:text-slate-400">
-                  <div className="flex items-center gap-2">
-                    <Truck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                    <span>توصيل خلال 2-5 أيام عمل</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                    <span>فحص وجودة قبل التسليم</span>
-                  </div>
+                  {isExh ? (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>استفسار وحجز عبر واتساب</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+                        <span>معاينة وفحص جودة بالمعرض</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <Truck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+                        <span>توصيل خلال 2-5 أيام عمل</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+                        <span>فحص وجودة قبل التسليم</span>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 

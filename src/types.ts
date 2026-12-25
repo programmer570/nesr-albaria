@@ -243,3 +243,67 @@ export interface ToastMessage {
   type: 'success' | 'error' | 'info';
   message: string;
 }
+
+export interface StoreOwner {
+  email: string;
+  name?: string | null;
+  created_at?: string;
+}
+
+export interface FormerOwner {
+  email: string;
+  name?: string | null;
+  removedAt?: string;
+  removedBy?: string;
+}
+
+export interface RegisteredStoreUser {
+  id?: string;
+  user_id?: string;
+  email: string;
+  name?: string | null;
+  created_at?: string;
+}
+
+export interface StoreUserStats {
+  total: number;
+  today: number;
+  month: number;
+}
+
+export interface StoreVisitStats {
+  web_today: number;
+  web_month: number;
+  app_today: number;
+  app_month: number;
+  dl_today: number;
+  dl_month: number;
+  months?: string[];
+}
+
+export interface VisitDetailEntry {
+  visitor_id?: string;
+  user_id?: string;
+  name?: string;
+  email?: string;
+  ts: string | number;
+  source_label?: string;
+  count?: number;
+  times?: number[];
+}
+
+export interface MonthlyTrendPoint {
+  monthKey: string;
+  label: string;
+  sales: number;
+  orders: number;
+  cancelled: number;
+}
+
+export interface AppDownloadSettings {
+  promptMode: 'optional' | 'mandatory';
+  directUrl: string;
+  qrTargetUrl: string;
+  releaseVersion: string;
+}
+

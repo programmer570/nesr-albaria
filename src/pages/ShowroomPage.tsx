@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Play, X, Maximize2, ArrowLeft } from 'lucide-react';
-import type { BillboardAd, ExclusiveVideo, Product } from '../types';
+import type { BillboardAd, ExclusiveVideo, Product, StoreDisplayMode } from '../types';
 import { formatPrice, getLocalImageFallback } from '../lib/supabase';
 import { SmartImage } from '../components/SmartImage';
 import showroomBanner from '../assets/images/showroom_gallery_banner_1797637821565.jpg';
 
 interface ShowroomPageProps {
+  displayMode?: StoreDisplayMode;
   products: Product[];
   ads: BillboardAd[];
   videos: ExclusiveVideo[];
@@ -14,12 +15,14 @@ interface ShowroomPageProps {
 }
 
 export const ShowroomPage: React.FC<ShowroomPageProps> = ({
+  displayMode = 'store',
   products,
   ads,
   videos,
   onOpenDetail,
   onGoStore,
 }) => {
+  const isExh = displayMode === 'exhibition';
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxTitle, setLightboxTitle] = useState<string>('');
 
@@ -39,7 +42,7 @@ export const ShowroomPage: React.FC<ShowroomPageProps> = ({
         <div className="relative p-7 sm:p-12 max-w-2xl space-y-3 text-white">
           <span className="text-xs font-semibold text-blue-300 block">معرض نسر البرية المرئي</span>
           <h1 className="font-display font-bold text-3xl sm:text-5xl leading-tight">
-            شاهد التفاصيل الحقيقية قبل الشراء
+            {isExh ? 'شاهد التفاصيل الحقيقية قبل الاستفسار' : 'شاهد التفاصيل الحقيقية قبل الشراء'}
           </h1>
           <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-xl">
             جولة مرئية عالية الدقة داخل أحدث التشكيلات، العروض الإعلانية، والفيديوهات الحصرية للمنتجات
@@ -50,7 +53,7 @@ export const ShowroomPage: React.FC<ShowroomPageProps> = ({
             onClick={onGoStore}
             className="mt-2 h-11 px-6 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
-            تسوق المعروضات
+            {isExh ? 'تصفح المعرض' : 'تسوق المعروضات'}
             <ArrowLeft className="w-4 h-4" />
           </button>
         </div>
@@ -148,7 +151,9 @@ export const ShowroomPage: React.FC<ShowroomPageProps> = ({
               مختارات المعرض
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              اضغط على أي قطعة لاستعراض تفاصيلها وشرائها مباشرة
+              {isExh
+                ? 'اضغط على أي قطعة لاستعراض تفاصيلها والاستفسار عبر واتساب'
+                : 'اضغط على أي قطعة لاستعراض تفاصيلها وشرائها مباشرة'}
             </p>
           </div>
           <span className="font-mono text-xs text-slate-500 tabular-nums">
@@ -175,9 +180,15 @@ export const ShowroomPage: React.FC<ShowroomPageProps> = ({
                   {item.category}
                 </span>
                 <h3 className="font-display font-semibold text-sm line-clamp-1">{item.name}</h3>
-                <span className="font-mono text-xs text-blue-300 font-semibold mt-1 block tabular-nums">
-                  {formatPrice(item.price)}
-                </span>
+                {!isExh ? (
+                  <span className="font-mono text-xs text-blue-300 font-semibold mt-1 block tabular-nums">
+                    {formatPrice(item.price)}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-emerald-300 font-semibold mt-1 block">
+                    اضغط للتفاصيل والاستفسار
+                  </span>
+                )}
               </div>
             </button>
           ))}
